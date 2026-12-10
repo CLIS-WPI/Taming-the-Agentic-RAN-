@@ -1,0 +1,14 @@
+{
+  "P": 51,
+  "q1_nominal": 20,
+  "q2_nominal": 20,
+  "C_nominal": 40,
+  "q1_floor": 8,
+  "q2_floor": 8,
+  "epsilon_prb": 1,
+  "tau_dwell_s": 2.0,
+  "band": "n78",
+  "bw_mhz": 20,
+  "scs_khz": 30,
+  "nof_prb": 51
+}

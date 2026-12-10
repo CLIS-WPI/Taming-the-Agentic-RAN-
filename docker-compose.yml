@@ -1,0 +1,327 @@
+# AURA v2 — Dockerized Multi-Agent O-RAN Arbitration Testbed (AWARE 2027)
+# Connects to the EXISTING Ollama container via external network `ollama_default`.
+# Do NOT start a new Ollama service here.
+
+name: aura-v2
+
+services:
+  # ------------------------------------------------------------------
+  # 5G Core + UPF (Open5GS-style lightweight / sim-capable)
+  # ------------------------------------------------------------------
+  core-5g:
+    build:
+      context: ./core
+    container_name: aura-core-5g
+    hostname: core-5g
+    cpuset: "16-17"
+    networks:
+      aura-net:
+        ipv4_address: 10.28.0.10
+    volumes:
+      - aura-shm:/dev/shm
+      - ./configs:/configs:ro
+      - ./results:/results
+    environment:
+      - AURA_MODE=${AURA_MODE:-sim}
+      - UE1_ADDR=10.28.0.21
+      - UE2_ADDR=10.28.0.22
+      - DNN1=internet-urllc
+      - DNN2=internet-embb
+    healthcheck:
+      test: ["CMD", "/scripts/healthcheck.sh"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 15s
+    cap_add: [NET_ADMIN]
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # OCUDU gNB (RF-sim / ZMQ) + MAC quota actuator
+  # ------------------------------------------------------------------
+  ocudu-gnb:
+    build:
+      context: ./ocudu
+    container_name: aura-ocudu-gnb
+    hostname: ocudu-gnb
+    cpuset: "0-7"
+    networks:
+      aura-net:
+        ipv4_address: 10.28.0.11
+    volumes:
+      - aura-shm:/dev/shm
+      - ./configs:/configs:ro
+      - ./results:/results
+      - telemetry-store:/telemetry
+    environment:
+      - AURA_MODE=${AURA_MODE:-sim}
+      - QUOTA_PATH=${QUOTA_PATH:-/dev/shm/aura_quota.json}
+      - P_MAX=${P_MAX:-51}
+      - CORE_ADDR=10.28.0.10
+      - TELEMETRY_DB=${TELEMETRY_DB:-/telemetry/telemetry.sqlite}
+      - BAND=n78
+      - BW_MHZ=20
+      - SCS_KHZ=30
+      - NOF_PRB=51
+    depends_on:
+      core-5g:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import json,os; p=os.environ.get('QUOTA_PATH','/dev/shm/aura_quota.json'); json.load(open(p))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    cap_add: [SYS_NICE, IPC_LOCK, NET_ADMIN]
+    ipc: shareable
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # UEs (ZMQ / RF-sim) with iperf3 + OWD probe
+  # ------------------------------------------------------------------
+  ue1:
+    build:
+      context: ./ue
+    container_name: aura-ue1
+    hostname: ue1
+    cpuset: "8-11"
+    networks:
+      aura-net:
+        ipv4_address: 10.28.0.21
+    volumes:
+      - aura-shm:/dev/shm:ro
+      - telemetry-store:/telemetry
+      - ./results:/results
+    environment:
+      - UE_ID=1
+      - SLICE_ID=1
+      - ROLE=latency
+      - GNB_ADDR=10.28.0.11
+      - CORE_ADDR=10.28.0.10
+      - PEER_PROBE=10.28.0.10
+      - TELEMETRY_DB=${TELEMETRY_DB:-/telemetry/telemetry.sqlite}
+      - QUOTA_PATH=${QUOTA_PATH:-/dev/shm/aura_quota.json}
+      - AURA_MODE=${AURA_MODE:-sim}
+    depends_on:
+      ocudu-gnb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "/app/health.py"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    cap_add: [NET_ADMIN]
+    restart: unless-stopped
+
+  ue2:
+    build:
+      context: ./ue
+    container_name: aura-ue2
+    hostname: ue2
+    cpuset: "12-15"
+    networks:
+      aura-net:
+        ipv4_address: 10.28.0.22
+    volumes:
+      - aura-shm:/dev/shm:ro
+      - telemetry-store:/telemetry
+      - ./results:/results
+    environment:
+      - UE_ID=2
+      - SLICE_ID=2
+      - ROLE=throughput
+      - GNB_ADDR=10.28.0.11
+      - CORE_ADDR=10.28.0.10
+      - PEER_PROBE=10.28.0.10
+      - TELEMETRY_DB=${TELEMETRY_DB:-/telemetry/telemetry.sqlite}
+      - QUOTA_PATH=${QUOTA_PATH:-/dev/shm/aura_quota.json}
+      - AURA_MODE=${AURA_MODE:-sim}
+    depends_on:
+      ocudu-gnb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "/app/health.py"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    cap_add: [NET_ADMIN]
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # Near-RT RIC / E2 collector (FlexRIC-compatible interface)
+  # ------------------------------------------------------------------
+  near-rt-ric:
+    build:
+      context: ./ric
+    container_name: aura-near-rt-ric
+    hostname: near-rt-ric
+    cpuset: "18"
+    networks:
+      aura-net:
+        ipv4_address: 10.28.0.30
+    volumes:
+      - aura-shm:/dev/shm:ro
+      - telemetry-store:/telemetry
+      - ./results:/results
+    environment:
+      - QUOTA_PATH=${QUOTA_PATH:-/dev/shm/aura_quota.json}
+      - TELEMETRY_DB=${TELEMETRY_DB:-/telemetry/telemetry.sqlite}
+      - GNB_ADDR=10.28.0.11
+      - POLL_MS=50
+    depends_on:
+      ocudu-gnb:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # AURA v2 Arbiter — sole writer of aura_quota.json
+  # ------------------------------------------------------------------
+  aura-arbiter:
+    build:
+      context: ./arbiter
+    container_name: aura-arbiter
+    hostname: aura-arbiter
+    cpuset: "19"
+    networks:
+      aura-net:
+        ipv4_address: 10.28.0.40
+      ollama_default: {}
+    ports:
+      - "8080:8080"
+    volumes:
+      - aura-shm:/dev/shm
+      - telemetry-store:/telemetry:ro
+      - ./results:/results
+      - ./configs:/configs:ro
+    environment:
+      - QUOTA_PATH=${QUOTA_PATH:-/dev/shm/aura_quota.json}
+      - P_MAX=${P_MAX:-51}
+      - Q1_FLOOR=${Q1_FLOOR:-8}
+      - Q2_FLOOR=${Q2_FLOOR:-8}
+      - EPSILON_PRB=${EPSILON_PRB:-1}
+      - TAU_DWELL_S=${TAU_DWELL_S:-2.0}
+      - Q1_NOMINAL=${Q1_NOMINAL:-20}
+      - Q2_NOMINAL=${Q2_NOMINAL:-20}
+      - C_NOMINAL=${C_NOMINAL:-40}
+      - COMPOSITE_MODE=${COMPOSITE_MODE:-true}
+      - ARBITER_HOST=${ARBITER_HOST:-0.0.0.0}
+      - ARBITER_PORT=${ARBITER_PORT:-8080}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    depends_on:
+      ocudu-gnb:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # Agents + Experiment Harness (talks to existing Ollama)
+  # ------------------------------------------------------------------
+  agents:
+    build:
+      context: ./agents
+    container_name: aura-agents
+    hostname: agents
+    cpuset: "20-21"
+    networks:
+      aura-net:
+        ipv4_address: 10.28.0.50
+      ollama_default: {}
+    volumes:
+      - aura-shm:/dev/shm:ro
+      - telemetry-store:/telemetry:ro
+      - ./results:/results
+      - ./configs:/configs:ro
+      - ./harness:/harness:ro
+    environment:
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://ollama:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-nemotron-3-nano:4b}
+      - ARBITER_URL=http://10.28.0.40:8080
+      - TELEMETRY_DB=${TELEMETRY_DB:-/telemetry/telemetry.sqlite}
+      - RESULTS_DB=${RESULTS_DB:-/results/aura_v2.sqlite}
+      - QUOTA_PATH=${QUOTA_PATH:-/dev/shm/aura_quota.json}
+      - L_MAX_MS=${L_MAX_MS:-25.0}
+      - R_MIN_MBPS=${R_MIN_MBPS:-12.0}
+      - U_TGT=${U_TGT:-0.70}
+      - U_HI=${U_HI:-0.92}
+      - COMPOSITE_MODE=${COMPOSITE_MODE:-true}
+      - P_MAX=${P_MAX:-51}
+    depends_on:
+      aura-arbiter:
+        condition: service_healthy
+      ue1:
+        condition: service_healthy
+      ue2:
+        condition: service_healthy
+      near-rt-ric:
+        condition: service_started
+    command: ["sleep", "infinity"]
+    restart: unless-stopped
+
+  harness:
+    build:
+      context: ./harness
+    container_name: aura-harness
+    hostname: harness
+    cpuset: "22-23"
+    networks:
+      aura-net:
+        ipv4_address: 10.28.0.51
+      ollama_default: {}
+    volumes:
+      - aura-shm:/dev/shm:ro
+      - telemetry-store:/telemetry
+      - ./results:/results
+      - ./configs:/configs:ro
+      - ./agents:/agents:ro
+      - ./harness:/harness
+    environment:
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://ollama:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-nemotron-3-nano:4b}
+      - ARBITER_URL=http://10.28.0.40:8080
+      - TELEMETRY_DB=${TELEMETRY_DB:-/telemetry/telemetry.sqlite}
+      - RESULTS_DB=${RESULTS_DB:-/results/aura_v2.sqlite}
+      - QUOTA_PATH=${QUOTA_PATH:-/dev/shm/aura_quota.json}
+      - L_MAX_MS=${L_MAX_MS:-25.0}
+      - R_MIN_MBPS=${R_MIN_MBPS:-12.0}
+      - U_TGT=${U_TGT:-0.70}
+      - U_HI=${U_HI:-0.92}
+      - COMPOSITE_MODE=${COMPOSITE_MODE:-true}
+      - P_MAX=${P_MAX:-51}
+      - UE1_ADDR=10.28.0.21
+      - UE2_ADDR=10.28.0.22
+      - CORE_ADDR=10.28.0.10
+      - GNB_ADDR=10.28.0.11
+      - PYTHONPATH=/agents:/harness
+    depends_on:
+      aura-arbiter:
+        condition: service_healthy
+      agents:
+        condition: service_started
+    command: ["sleep", "infinity"]
+    restart: unless-stopped
+
+networks:
+  aura-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.28.0.0/16
+    driver_opts:
+      com.docker.network.bridge.name: aura-br0
+  # Existing host Ollama stack — DO NOT create; attach only
+  ollama_default:
+    external: true
+
+volumes:
+  aura-shm:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=64m,uid=0,gid=0,mode=1777
+  telemetry-store:

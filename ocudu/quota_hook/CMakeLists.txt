@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.16)
+project(aura_quota_hook LANGUAGES CXX)
+add_library(aura_quota_hook STATIC aura_quota_hook.cpp)
+target_compile_features(aura_quota_hook PUBLIC cxx_std_17)
+target_include_directories(aura_quota_hook PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

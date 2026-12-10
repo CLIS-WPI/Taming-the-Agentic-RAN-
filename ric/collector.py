@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Near-RT RIC / E2 collector: unifies MAC grants + UE metrics into telemetry SQLite."""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import time
+import urllib.request
+from pathlib import Path
+
+GNB = os.environ.get("GNB_ADDR", "10.28.0.11")
+UE1 = os.environ.get("UE1_ADDR", "10.28.0.21")
+UE2 = os.environ.get("UE2_ADDR", "10.28.0.22")
+TELEMETRY_DB = os.environ.get("TELEMETRY_DB", "/telemetry/telemetry.sqlite")
+QUOTA_PATH = os.environ.get("QUOTA_PATH", "/dev/shm/aura_quota.json")
+POLL_MS = int(os.environ.get("POLL_MS", 50))
+MAC_PORT = int(os.environ.get("MAC_HTTP_PORT", 9000))
+
+
+def ensure_db() -> None:
+    Path(TELEMETRY_DB).parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(TELEMETRY_DB)
+    con.execute(
+        """
+        CREATE TABLE IF NOT EXISTS telemetry (
+            ts_ms INTEGER,
+            ell1_ms REAL, r2_mbps REAL,
+            q1 INTEGER, q2 INTEGER, C INTEGER,
+            u1 REAL, u2 REAL, U REAL,
+            obs_version INTEGER
+        )
+        """
+    )
+    con.execute("CREATE INDEX IF NOT EXISTS idx_tel_ts ON telemetry(ts_ms)")
+    con.commit()
+    con.close()
+
+
+def http_json(url: str, timeout: float = 0.5):
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return json.loads(r.read().decode())
+    except Exception:
+        return None
+
+
+def read_quota():
+    try:
+        with open(QUOTA_PATH) as f:
+            return json.load(f)
+    except Exception:
+        return {"q1": 20, "q2": 20, "C": 40, "state_version": 0}
+
+
+def loop() -> None:
+    ensure_db()
+    print(f"[ric] collecting → {TELEMETRY_DB}", flush=True)
+    while True:
+        grant = http_json(f"http://{GNB}:{MAC_PORT}/grant") or {}
+        m1 = http_json(f"http://{UE1}:8088/metrics") or {}
+        m2 = http_json(f"http://{UE2}:8088/metrics") or {}
+        q = read_quota()
+        ts = int(time.time() * 1000)
+        row = (
+            ts,
+            float(m1.get("ell1_ms") or 0.0),
+            float(m2.get("r2_mbps") or 0.0),
+            int(q.get("q1", grant.get("q1", 20))),
+            int(q.get("q2", grant.get("q2", 20))),
+            int(q.get("C", grant.get("C", 40))),
+            float(grant.get("u1", 0.0)),
+            float(grant.get("u2", 0.0)),
+            float(grant.get("U", 0.0)),
+            int(q.get("state_version", grant.get("state_version", 0))),
+        )
+        con = sqlite3.connect(TELEMETRY_DB)
+        con.execute(
+            """
+            INSERT INTO telemetry (
+                ts_ms, ell1_ms, r2_mbps, q1, q2, C, u1, u2, U, obs_version
+            ) VALUES (?,?,?,?,?,?,?,?,?,?)
+            """,
+            row,
+        )
+        con.commit()
+        con.close()
+        time.sleep(POLL_MS / 1000.0)
+
+
+if __name__ == "__main__":
+    loop()
