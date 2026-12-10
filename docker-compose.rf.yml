@@ -1,0 +1,156 @@
+# Override: real 5G SA stack for AURA_MODE=rf
+# Usage: AURA_MODE=rf docker compose -f docker-compose.yml -f docker-compose.rf.yml up -d --build
+
+services:
+  core-5g:
+    build:
+      context: ./core/rf
+      dockerfile: Dockerfile
+    privileged: true
+    volumes:
+      - ./core/rf/provision_slices.py:/open5gs/provision_slices.py:ro
+      - ./core/rf/entrypoint_rf.sh:/scripts/entrypoint_rf.sh:ro
+      - ./core/rf/open5gs/add_users.py:/open5gs/add_users.py:ro
+    environment:
+      AURA_MODE: rf
+      OPEN5GS_IP: 10.28.0.10
+      UPF_ADVERTISE_IP: 10.28.0.10
+      UE_IP_BASE: 10.45.0
+      UE1_PDU_IP: 10.45.0.2
+      UE2_PDU_IP: 10.45.0.3
+      SUBSCRIBER_DB: subscriber_db.csv
+      MONGODB_IP: 127.0.0.1
+    healthcheck:
+      test: ["CMD", "/scripts/healthcheck_rf.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  zmq-broker:
+    build:
+      context: ./zmq_broker
+    container_name: aura-zmq-broker
+    hostname: zmq-broker
+    cpuset: "17"
+    networks:
+      aura-net:
+        ipv4_address: 10.28.0.12
+    environment:
+      GNB_HOST: 10.28.0.11
+      UE1_HOST: 10.28.0.21
+      UE2_HOST: 10.28.0.22
+    # Broker binds UL :2001 before gNB starts; DL pull retries until gNB TX is up.
+    restart: unless-stopped
+
+  ocudu-gnb:
+    build:
+      context: ./ocudu
+      dockerfile: Dockerfile.rf
+    privileged: true
+    environment:
+      AURA_MODE: rf
+      QUOTA_PATH: /dev/shm/aura_quota.json
+      P_MAX: 51
+      CORE_ADDR: 10.28.0.10
+      TELEMETRY_DB: /telemetry/telemetry.sqlite
+    volumes:
+      - ./ocudu/rf/entrypoint_rf.sh:/entrypoint_rf.sh:ro
+      - ./configs/gnb_n78_zmq.yml:/configs/gnb_n78_zmq.yml:ro
+      - ./configs/slicing_aura.yml:/configs/slicing_aura.yml:ro
+    depends_on:
+      core-5g:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -x gnb >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    command: ["/entrypoint_rf.sh"]
+
+  ue1:
+    build:
+      context: ./ue
+      dockerfile: rf/Dockerfile
+    privileged: true
+    environment:
+      AURA_MODE: rf
+      UE_ID: "1"
+      SLICE_ID: "1"
+      ROLE: latency
+      UE1_SD: "010203"
+      GNB_ADDR: 10.28.0.11
+      CORE_ADDR: 10.28.0.10
+      TELEMETRY_DB: /telemetry/telemetry.sqlite
+      QUOTA_PATH: /dev/shm/aura_quota.json
+    volumes:
+      - ./ue/rf/entrypoint_rf.sh:/entrypoint_rf.sh:ro
+      - ./ue/rf/ue1.conf.tmpl:/etc/srsran/ue1.conf.tmpl:ro
+      - ./ue/owd_probe.py:/app/owd_probe.py:ro
+      - aura-shm:/dev/shm:ro
+      - telemetry-store:/telemetry
+      - ./results:/results
+    depends_on:
+      ocudu-gnb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "ip link show tun_srsue >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 90s
+
+  ue2:
+    build:
+      context: ./ue
+      dockerfile: rf/Dockerfile
+    privileged: true
+    environment:
+      AURA_MODE: rf
+      UE_ID: "2"
+      SLICE_ID: "2"
+      ROLE: throughput
+      UE2_SD: "010204"
+      GNB_ADDR: 10.28.0.11
+      CORE_ADDR: 10.28.0.10
+      TELEMETRY_DB: /telemetry/telemetry.sqlite
+      QUOTA_PATH: /dev/shm/aura_quota.json
+    volumes:
+      - ./ue/rf/entrypoint_rf.sh:/entrypoint_rf.sh:ro
+      - ./ue/rf/ue2.conf.tmpl:/etc/srsran/ue2.conf.tmpl:ro
+      - ./ue/owd_probe.py:/app/owd_probe.py:ro
+      - aura-shm:/dev/shm:ro
+      - telemetry-store:/telemetry
+      - ./results:/results
+    depends_on:
+      ocudu-gnb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "ip link show tun_srsue >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 90s
+
+  harness:
+    privileged: true
+    environment:
+      AURA_MODE: rf
+      # Control-plane probes listen on eth0; PDU IPs used for data-path checks
+      UE1_ADDR: 10.28.0.21
+      UE2_ADDR: 10.28.0.22
+      UE1_PDU_IP: 10.45.0.2
+      UE2_PDU_IP: 10.45.0.3
+      CORE_ADDR: 10.28.0.10
+      GNB_ADDR: 10.28.0.11
+    command:
+      - /bin/bash
+      - -c
+      - |
+        ip route replace 10.45.0.0/24 via 10.28.0.10 || true
+        exec sleep infinity
+
+  agents:
+    environment:
+      AURA_MODE: rf

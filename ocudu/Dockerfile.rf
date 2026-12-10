@@ -1,0 +1,58 @@
+# Multi-stage OCUDU gNB build with ZMQ + AURA MAC quota hook
+# Target: Band n78 20 MHz ZMQ RF backend
+
+ARG OCUDU_REF=0ad4b6c0ac13e4b22961679d1aa7519a8b41882e
+FROM ubuntu:24.04 AS builder
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential cmake git pkg-config python3 \
+    libfftw3-dev libmbedtls-dev libsctp-dev libyaml-cpp-dev libgtest-dev \
+    libzmq3-dev libuhd-dev uhd-host ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+ARG OCUDU_REF
+RUN git clone --depth 1 https://gitlab.com/ocudu/ocudu.git ocudu \
+    && cd ocudu && git fetch --depth 1 origin ${OCUDU_REF} && git checkout ${OCUDU_REF} || true
+
+# Inject AURA hook sources
+COPY rf/aura/aura_quota_bridge.h ocudu/lib/scheduler/aura/aura_quota_bridge.h
+COPY rf/aura/aura_quota_bridge.cpp ocudu/lib/scheduler/aura/aura_quota_bridge.cpp
+COPY rf/inject_aura_hook.py /tmp/inject_aura_hook.py
+RUN python3 /tmp/inject_aura_hook.py /src/ocudu
+
+WORKDIR /src/ocudu/build
+# ZMQ-focused build; disable heavy optional backends for faster compile
+RUN cmake .. \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DENABLE_ZEROMQ=ON \
+      -DENABLE_UHD=OFF \
+      -DENABLE_DPDK=OFF \
+      -DENABLE_CUDA=OFF \
+      -DENABLE_DIFI=OFF \
+      -DENABLE_SIDEKIQ=OFF \
+      -DENABLE_TRX_DRIVER=OFF \
+      -DBUILD_TESTING=OFF \
+      -DENABLE_EXPORT=OFF \
+      -DENABLE_WERROR=OFF \
+    && cmake --build . -j$(nproc) --target gnb
+
+FROM ubuntu:24.04 AS runtime
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libfftw3-single3 libmbedtls14t64 libsctp1 libyaml-cpp0.8 libzmq5 \
+    python3 curl iproute2 iputils-ping ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /src/ocudu/build/apps/gnb/gnb /usr/local/bin/gnb
+COPY rf/gnb_n78_zmq.yml /configs/gnb_n78_zmq.yml
+COPY rf/slicing_aura.yml /configs/slicing_aura.yml
+COPY rf/entrypoint_rf.sh /entrypoint_rf.sh
+COPY mac_sim /ocudu/mac_sim
+RUN chmod +x /entrypoint_rf.sh
+
+ENV AURA_MODE=rf
+ENV QUOTA_PATH=/dev/shm/aura_quota.json
+EXPOSE 38412/sctp 2152/udp 9000
+ENTRYPOINT ["/entrypoint_rf.sh"]

@@ -24,6 +24,9 @@ ROLE = os.environ.get("ROLE", "latency")
 GNB = os.environ.get("GNB_ADDR", "10.28.0.11")
 CORE = os.environ.get("CORE_ADDR", "10.28.0.10")
 MAC_PORT = int(os.environ.get("MAC_HTTP_PORT", 9000))
+AURA_MODE = os.environ.get("AURA_MODE", "sim")
+BIND_ADDR = os.environ.get("BIND_ADDR")  # PDU IP on tun_srsue in rf mode
+BIND_DEV = os.environ.get("BIND_DEV", "")
 
 _ell_ms: Deque[float] = deque(maxlen=40)  # ~2s window @ 50ms
 _r_mbps: Deque[float] = deque(maxlen=20)
@@ -51,12 +54,14 @@ def _mac_demand(prb: float, load_mbps: float) -> None:
 def latency_worker() -> None:
     """UE1: emit UDP probes to Core echo port and measure OWD with host clock."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind(("0.0.0.0", 9101))
     sock.settimeout(1.0)
     seq = 0
     # Local echo peer thread for OWD (same host clock → exact OWD)
     def echo_server():
         es = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        es.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         es.bind(("0.0.0.0", 9102))
         while True:
             try:
@@ -199,8 +204,11 @@ def main() -> None:
         threading.Thread(target=latency_worker, daemon=True).start()
     if ROLE == "throughput" or UE_ID == 2:
         threading.Thread(target=throughput_worker, daemon=True).start()
-    print(f"[ue{UE_ID}] probe up on :8088", flush=True)
-    ThreadingHTTPServer(("0.0.0.0", 8088), Handler).serve_forever()
+    bind = BIND_ADDR or "0.0.0.0"
+    print(f"[ue{UE_ID}] probe up on {bind}:8088 mode={AURA_MODE} dev={BIND_DEV or '-'}", flush=True)
+    httpd = ThreadingHTTPServer((bind, 8088), Handler)
+    httpd.allow_reuse_address = True
+    httpd.serve_forever()
 
 
 if __name__ == "__main__":

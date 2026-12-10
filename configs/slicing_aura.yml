@@ -1,0 +1,7 @@
+# Supplementary slicing config for AURA dual-UE (SST=1, distinct SDs)
+cell_cfg:
+  slicing:
+    - sst: 1
+      sd: 0x010203
+    - sst: 1
+      sd: 0x010204

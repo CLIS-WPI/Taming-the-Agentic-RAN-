@@ -16,6 +16,8 @@ TELEMETRY_DB = os.environ.get("TELEMETRY_DB", "/telemetry/telemetry.sqlite")
 QUOTA_PATH = os.environ.get("QUOTA_PATH", "/dev/shm/aura_quota.json")
 POLL_MS = int(os.environ.get("POLL_MS", 50))
 MAC_PORT = int(os.environ.get("MAC_HTTP_PORT", 9000))
+AURA_MODE = os.environ.get("AURA_MODE", "sim")
+MAC_GRANTS_JSON = os.environ.get("MAC_GRANTS_JSON", "/telemetry/mac_grants.json")
 
 
 def ensure_db() -> None:
@@ -53,13 +55,26 @@ def read_quota():
         return {"q1": 20, "q2": 20, "C": 40, "state_version": 0}
 
 
+def read_mac_grants_file() -> dict:
+    try:
+        with open(MAC_GRANTS_JSON) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
 def loop() -> None:
     ensure_db()
-    print(f"[ric] collecting → {TELEMETRY_DB}", flush=True)
+    print(f"[ric] collecting → {TELEMETRY_DB} mode={AURA_MODE}", flush=True)
     while True:
         grant = http_json(f"http://{GNB}:{MAC_PORT}/grant") or {}
-        m1 = http_json(f"http://{UE1}:8088/metrics") or {}
-        m2 = http_json(f"http://{UE2}:8088/metrics") or {}
+        if AURA_MODE == "rf" and not grant:
+            grant = read_mac_grants_file()
+        # In RF mode UE probes bind on PDU IPs (10.45.0.x)
+        ue1 = os.environ.get("UE1_ADDR", UE1)
+        ue2 = os.environ.get("UE2_ADDR", UE2)
+        m1 = http_json(f"http://{ue1}:8088/metrics") or {}
+        m2 = http_json(f"http://{ue2}:8088/metrics") or {}
         q = read_quota()
         ts = int(time.time() * 1000)
         row = (

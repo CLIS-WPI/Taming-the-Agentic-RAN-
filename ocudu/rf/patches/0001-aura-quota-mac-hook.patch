@@ -1,0 +1,61 @@
+From: AURA v2 <aura@clis.wpi>
+Subject: [PATCH] Integrate aura_quota_hook into OCUDU inter-slice DL/UL RB caps
+
+---
+ lib/scheduler/CMakeLists.txt                       |  3 ++-
+ lib/scheduler/slicing/inter_slice_scheduler.cpp    | 55 ++++++++++++++++++++++
+ 2 files changed, 57 insertions(+), 1 deletion(-)
+
+diff --git a/lib/scheduler/CMakeLists.txt b/lib/scheduler/CMakeLists.txt
+index 1111111..2222222 100644
+--- a/lib/scheduler/CMakeLists.txt
++++ b/lib/scheduler/CMakeLists.txt
+@@ -29,6 +29,7 @@ set(SOURCES
+         uci_scheduling/uci_indication_selector.cpp
+         slicing/inter_slice_scheduler.cpp
+         slicing/ran_slice_instance.cpp
+         slicing/slice_ue_repository.cpp
++        aura/aura_quota_bridge.cpp
+         srs/srs_scheduler_impl.cpp
+         cell_event_manager.cpp
+         cell_scheduler.cpp
+diff --git a/lib/scheduler/slicing/inter_slice_scheduler.cpp b/lib/scheduler/slicing/inter_slice_scheduler.cpp
+index 1111111..2222222 100644
+--- a/lib/scheduler/slicing/inter_slice_scheduler.cpp
++++ b/lib/scheduler/slicing/inter_slice_scheduler.cpp
+@@ -6,6 +6,7 @@
+ 
+ #include "inter_slice_scheduler.h"
+ #include "../policy/scheduler_policy_factory.h"
++#include "ocudu/scheduler/aura/aura_quota_bridge.h"
+ #include "ocudu/ran/pdcch/pdcch_type0_css_coreset_config.h"
+ #include "ocudu/scheduler/config/slice_rrm_policy_config.h"
+ #include "ocudu/srslog/srslog.h"
+@@ -463,10 +464,28 @@ inter_slice_scheduler::get_next_candidate()
+     ocudu_sanity_check(rb_lims.stop() >= rb_count,
+                        "This slice has been allocated more RBs than its previous slice candidate rb_max");
+     // If the slice this candidate belongs to has been already allocated some RBs, then cap max_rbs_candidate to the
+     // difference rb_lims.stop() - rb_count.
+-    const unsigned max_rbs_candidate = std::min(rb_lims.stop() - rb_count, rem_rbs);
++    unsigned max_rbs_candidate = std::min(rb_lims.stop() - rb_count, rem_rbs);
++
++    // AURA v2: enforce per-slice quota (q_i) and hard cell cap C from /dev/shm/aura_quota.json.
++    if constexpr (IsDownlink) {
++      aura::reload_quota_if_needed();
++      const auto q = aura::current_quota();
++      const unsigned slice_idx = chosen_slice.inst.id.value();
++      unsigned qi = (slice_idx <= 1) ? static_cast<unsigned>(q.q1_eff)
++                                     : static_cast<unsigned>(q.q2_eff);
++      // Cap remaining under cell hard cap C as well.
++      const unsigned used_total = nof_used_rbs;
++      const unsigned rem_cap =
++          (static_cast<unsigned>(q.C) > used_total) ? (static_cast<unsigned>(q.C) - used_total) : 0U;
++      max_rbs_candidate = std::min(max_rbs_candidate, qi > rb_count ? qi - rb_count : 0U);
++      max_rbs_candidate = std::min(max_rbs_candidate, rem_cap);
++      aura::note_candidate(slice_idx, max_rbs_candidate);
++    }
++
+     if (max_rbs_candidate == 0) {
+       // We can skip this candidate, as there is no more RB space for it.
+       continue;
+     }
