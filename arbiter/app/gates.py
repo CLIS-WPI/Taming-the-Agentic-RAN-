@@ -108,8 +108,14 @@ def evaluate_proposal(
     post = apply_changes(current, proposal.changes)
 
     if state.bypass:
-        # Direct mode: no arbiter gates; still refuse nonsense negatives
+        # Direct mode: skip policy gates, but still enforce physical bounds
+        # (non-negative, floors, and C <= P). Without C<=P, Efficiency can
+        # inflate C without limit under load and erase Direct's thrV/latV story.
         if post.q1 < 0 or post.q2 < 0 or post.C < 0:
+            return GateResult(False, "INVARIANT", post)
+        if post.C > cfg.p_max:
+            return GateResult(False, "INVARIANT", post)
+        if post.q1 < cfg.q1_floor or post.q2 < cfg.q2_floor:
             return GateResult(False, "INVARIANT", post)
         return GateResult(True, None, post)
 

@@ -19,16 +19,80 @@ export DEBUG="${DEBUG:-false}"
 export UE1_PDU_IP="${UE1_PDU_IP:-10.45.0.2}"
 export UE2_PDU_IP="${UE2_PDU_IP:-10.45.0.3}"
 
-# Bidirectional echo / health API used by Stage 0 and compose checks
+# Bidirectional echo / health / continuous UDP load API for Stage 0–3
 python3 - <<'PY' &
-import json, os, time, urllib.request
+import json, os, socket, time, threading, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
 UE1 = os.environ.get("UE1_PDU_IP", "10.45.0.2")
 UE2 = os.environ.get("UE2_PDU_IP", "10.45.0.3")
+
+_lock = threading.Lock()
+_load = {
+    "ue1_dst": UE1,
+    "ue2_dst": UE2,
+    "ue1_mbps": 0.0,
+    "ue2_mbps": 0.0,
+    "port": 9105,
+}
+
+
+def _udp_blast(dst: str, port: int, duration_s: float, payload: int = 1200) -> int:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4 * 1024 * 1024)
+    data = b"x" * payload
+    t0 = time.time()
+    n = 0
+    while time.time() - t0 < duration_s:
+        try:
+            sock.sendto(data, (dst, port))
+            n += 1
+        except OSError:
+            time.sleep(0.001)
+    sock.close()
+    return n
+
+
+def _load_loop() -> None:
+    """Pace UDP DL to both UE PDUs at the configured Mbps targets."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 8 * 1024 * 1024)
+    payload = b"x" * 1200
+    tick = 0.02  # 20 ms
+    while True:
+        with _lock:
+            cfg = dict(_load)
+        port = int(cfg["port"])
+        for key_dst, key_mbps in (("ue1_dst", "ue1_mbps"), ("ue2_dst", "ue2_mbps")):
+            mbps = float(cfg.get(key_mbps) or 0.0)
+            dst = str(cfg.get(key_dst) or "")
+            if mbps <= 0.0 or not dst:
+                continue
+            # bytes this tick
+            nbytes = mbps * 1e6 / 8.0 * tick
+            n_pkts = max(1, int(nbytes / len(payload)))
+            for _ in range(n_pkts):
+                try:
+                    sock.sendto(payload, (dst, port))
+                except OSError:
+                    break
+        time.sleep(tick)
+
+
+threading.Thread(target=_load_loop, daemon=True).start()
+
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         return
+
+    def _json(self, code, body):
+        b = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
 
     def do_GET(self):
         body = {
@@ -50,14 +114,43 @@ class H(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 detail = str(exc)
             body = {"ok": ok, "target": target, "detail": detail}
-        elif self.path.startswith("/health"):
-            pass
-        b = json.dumps(body).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(b)))
-        self.end_headers()
-        self.wfile.write(b)
+        elif self.path.startswith("/udp_load"):
+            with _lock:
+                body = {"ok": True, **_load}
+        self._json(200, body)
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0))
+        raw = self.rfile.read(n) if n else b"{}"
+        try:
+            data = json.loads(raw.decode() or "{}")
+        except Exception:
+            data = {}
+        if self.path.startswith("/udp_blast"):
+            dst = str(data.get("dst") or UE1)
+            port = int(data.get("port") or 9105)
+            dur = float(data.get("duration_s") or 5.0)
+            payload = int(data.get("payload") or 1200)
+            sent = _udp_blast(dst, port, dur, payload)
+            self._json(200, {"ok": True, "dst": dst, "port": port, "sent": sent, "duration_s": dur})
+            return
+        if self.path.startswith("/udp_load"):
+            with _lock:
+                if "ue1_mbps" in data:
+                    _load["ue1_mbps"] = float(data["ue1_mbps"])
+                if "ue2_mbps" in data:
+                    _load["ue2_mbps"] = float(data["ue2_mbps"])
+                if "ue1_dst" in data:
+                    _load["ue1_dst"] = str(data["ue1_dst"])
+                if "ue2_dst" in data:
+                    _load["ue2_dst"] = str(data["ue2_dst"])
+                if "port" in data:
+                    _load["port"] = int(data["port"])
+                body = {"ok": True, **_load}
+            self._json(200, body)
+            return
+        self._json(404, {"error": "not found"})
+
 
 ThreadingHTTPServer(("0.0.0.0", 8081), H).serve_forever()
 PY

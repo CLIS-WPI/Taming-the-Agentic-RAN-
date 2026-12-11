@@ -1,5 +1,6 @@
 # Override: real 5G SA stack for AURA_MODE=rf
 # Usage: AURA_MODE=rf docker compose -f docker-compose.yml -f docker-compose.rf.yml up -d --build
+# Order: core → gNB → UEs → GNU Radio broker (binds last; docs requirement)
 
 services:
   core-5g:
@@ -26,22 +27,6 @@ services:
       timeout: 5s
       retries: 30
       start_period: 60s
-
-  zmq-broker:
-    build:
-      context: ./zmq_broker
-    container_name: aura-zmq-broker
-    hostname: zmq-broker
-    cpuset: "17"
-    networks:
-      aura-net:
-        ipv4_address: 10.28.0.12
-    environment:
-      GNB_HOST: 10.28.0.11
-      UE1_HOST: 10.28.0.21
-      UE2_HOST: 10.28.0.22
-    # Broker binds UL :2001 before gNB starts; DL pull retries until gNB TX is up.
-    restart: unless-stopped
 
   ocudu-gnb:
     build:
@@ -84,6 +69,7 @@ services:
       CORE_ADDR: 10.28.0.10
       TELEMETRY_DB: /telemetry/telemetry.sqlite
       QUOTA_PATH: /dev/shm/aura_quota.json
+      GOODPUT_UDP_PORT: "9105"
     volumes:
       - ./ue/rf/entrypoint_rf.sh:/entrypoint_rf.sh:ro
       - ./ue/rf/ue1.conf.tmpl:/etc/srsran/ue1.conf.tmpl:ro
@@ -116,6 +102,7 @@ services:
       CORE_ADDR: 10.28.0.10
       TELEMETRY_DB: /telemetry/telemetry.sqlite
       QUOTA_PATH: /dev/shm/aura_quota.json
+      GOODPUT_UDP_PORT: "9105"
     volumes:
       - ./ue/rf/entrypoint_rf.sh:/entrypoint_rf.sh:ro
       - ./ue/rf/ue2.conf.tmpl:/etc/srsran/ue2.conf.tmpl:ro
@@ -133,17 +120,66 @@ services:
       retries: 60
       start_period: 90s
 
+  zmq-broker:
+    build:
+      context: ./zmq_broker
+    container_name: aura-zmq-broker
+    hostname: zmq-broker
+    cpuset: "16-17"
+    networks:
+      aura-net:
+        ipv4_address: 10.28.0.12
+    environment:
+      GNB_HOST: 10.28.0.11
+      UE1_HOST: 10.28.0.21
+      UE2_HOST: 10.28.0.22
+      SAMP_RATE: "11520000"
+      # 1 = realtime; raise to 2 if host cannot sustain IQ without overflow
+      SLOW_DOWN_RATIO: "1"
+      UE1_PATHLOSS_DB: "0"
+      UE2_PATHLOSS_DB: "0"
+      START_DELAY_S: "8"
+    depends_on:
+      ocudu-gnb:
+        condition: service_healthy
+      ue1:
+        condition: service_started
+      ue2:
+        condition: service_started
+    restart: unless-stopped
+
   harness:
     privileged: true
     environment:
       AURA_MODE: rf
-      # Control-plane probes listen on eth0; PDU IPs used for data-path checks
       UE1_ADDR: 10.28.0.21
       UE2_ADDR: 10.28.0.22
       UE1_PDU_IP: 10.45.0.2
       UE2_PDU_IP: 10.45.0.3
       CORE_ADDR: 10.28.0.10
       GNB_ADDR: 10.28.0.11
+      GOODPUT_UDP_PORT: "9105"
+      # 10 MHz: headroom init + tight SLA so Direct over-shrink hurts, AURA saves.
+      # 13 PRB ≈ ~7 Mbps @64QAM; Direct scale-down must land below R_min.
+      R_MIN_MBPS: "9.0"
+      RF_STEADY_UE1_MBPS: "5.5"
+      RF_STEADY_UE2_MBPS: "11.0"
+      RF_STEP_UE1_MBPS: "13.0"
+      RF_STEP_UE2_MBPS: "11.0"
+      TAU_DWELL_S: "1.0"
+      RF_Q1_INIT: "18"
+      RF_Q2_INIT: "16"
+      RF_C_INIT: "48"
+      C_NOMINAL: "48"
+      Q1_NOMINAL: "18"
+      Q2_NOMINAL: "16"
+      EPSILON_PRB: "1.5"
+      P_MAX: "51"
+      # Prevent Stage-0 RF auto-cal collapse (~6.5 ms) that saturates latStep.
+      L_MAX_LOCK_MS: "9.5"
+      L_MAX_MS: "9.5"
+      L_MAX_RF_MIN_MS: "9.0"
+      L_MAX_RF_MAX_MS: "11.0"
     command:
       - /bin/bash
       - -c
@@ -154,3 +190,22 @@ services:
   agents:
     environment:
       AURA_MODE: rf
+      R_MIN_MBPS: "9.0"
+      Q1_NOMINAL: "18"
+      Q2_NOMINAL: "16"
+      C_NOMINAL: "48"
+      EPSILON_PRB: "1.5"
+      TAU_DWELL_S: "1.0"
+      P_MAX: "51"
+      L_MAX_LOCK_MS: "9.5"
+      L_MAX_MS: "9.5"
+
+  aura-arbiter:
+    environment:
+      AURA_MODE: rf
+      EPSILON_PRB: "1.5"
+      C_NOMINAL: "48"
+      Q1_NOMINAL: "18"
+      Q2_NOMINAL: "16"
+      TAU_DWELL_S: "1.0"
+      P_MAX: "51"

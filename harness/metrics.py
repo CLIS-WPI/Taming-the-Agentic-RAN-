@@ -134,17 +134,19 @@ def summarize_regime(
 
 def print_summary_table(rows: List[RegimeSummary]) -> None:
     hdr = (
-        f"{'regime':20s} {'meanC':>7s} {'save%':>7s} {'latV':>7s} {'latVσ':>7s} "
-        f"{'latStep':>8s} {'thrV':>7s} {'ampC':>7s} {'INV':>4s} {'DWL':>4s} {'DB':>4s} {'ST':>4s}"
+        f"{'regime':16s} {'meanC':>6s} {'save%':>6s} "
+        f"{'latV±σ':>13s} {'latStep±σ':>15s} {'thrV±σ':>13s} "
+        f"{'ampC':>6s} {'INV':>4s} {'DWL':>4s} {'DB':>4s} {'ST':>4s}"
     )
     print(hdr)
     print("-" * len(hdr))
     for r in rows:
         print(
-            f"{r.regime:20s} {r.mean_C:7.2f} {r.prb_savings_pct:7.2f} "
-            f"{100*r.lat_viol_all:6.1f}% {100*r.lat_viol_all_std:6.1f}% "
-            f"{100*r.lat_viol_step:7.1f}% {100*r.thr_viol:6.1f}% "
-            f"{r.amp_C_full:7.2f} "
+            f"{r.regime:16s} {r.mean_C:6.2f} {r.prb_savings_pct:6.2f} "
+            f"{100*r.lat_viol_all:5.1f}±{100*r.lat_viol_all_std:4.1f}% "
+            f"{100*r.lat_viol_step:6.1f}±{100*r.lat_viol_step_std:4.1f}% "
+            f"{100*r.thr_viol:5.1f}±{100*r.thr_viol_std:4.1f}% "
+            f"{r.amp_C_full:6.2f} "
             f"{r.rejections.get('INVARIANT',0):4d} {r.rejections.get('DWELL',0):4d} "
             f"{r.rejections.get('DEADBAND',0):4d} {r.rejections.get('STALE_STATE',0):4d}"
         )

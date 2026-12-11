@@ -58,8 +58,8 @@ cell_cfg:
       sd: 0x010204
 
 log:
-  filename: /results/gnb.log
-  all_level: info
+  filename: /dev/null
+  all_level: warning
 
 pcap:
   mac_enable: false

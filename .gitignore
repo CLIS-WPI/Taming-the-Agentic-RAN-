@@ -9,6 +9,10 @@ results/*.csv
 results/calibrated.env
 *.log
 .env.local
+paper/*.aux
+paper/*.out
+paper/*.xdv
+paper/*.synctex.gz
 
 .pytest_cache/
 **/__pycache__/

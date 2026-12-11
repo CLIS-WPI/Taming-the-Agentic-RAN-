@@ -26,7 +26,7 @@ class ArbiterConfig:
     p_max: int = 51
     q1_floor: int = 8
     q2_floor: int = 8
-    epsilon_prb: int = 1
+    epsilon_prb: float = 1.0
     tau_dwell_s: float = 2.0
     q1_nominal: int = 20
     q2_nominal: int = 20
@@ -48,7 +48,7 @@ class ArbiterConfig:
             p_max=_i("P_MAX", 51),
             q1_floor=_i("Q1_FLOOR", 8),
             q2_floor=_i("Q2_FLOOR", 8),
-            epsilon_prb=_i("EPSILON_PRB", 1),
+            epsilon_prb=_f("EPSILON_PRB", 1.0),
             tau_dwell_s=_f("TAU_DWELL_S", 2.0),
             q1_nominal=_i("Q1_NOMINAL", 20),
             q2_nominal=_i("Q2_NOMINAL", 20),

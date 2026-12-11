@@ -1,3 +1,4 @@
+# Band 3 FDD 10 MHz ZMQ (52 PRB @ 15 kHz SCS) — dual-UE via GNU Radio broker.
 cu_cp:
   amf:
     addrs: 10.28.0.10
@@ -15,15 +16,16 @@ cu_cp:
 
 ru_sdr:
   device_driver: zmq
-  device_args: tx_port=tcp://10.28.0.11:2000,rx_port=tcp://10.28.0.21:2001,base_srate=23.04e6
-  srate: 23.04
+  # TX binds locally; RX via GNU Radio broker UL aggregator on 10.28.0.12:2001
+  device_args: tx_port=tcp://10.28.0.11:2000,rx_port=tcp://10.28.0.12:2001,base_srate=11.52e6
+  srate: 11.52
   tx_gain: 0
   rx_gain: 0
 
 cell_cfg:
   dl_arfcn: 368500
   band: 3
-  channel_bandwidth_MHz: 20
+  channel_bandwidth_MHz: 10
   common_scs: 15
   plmn: "00101"
   tac: 1
@@ -33,22 +35,35 @@ cell_cfg:
       dci_format_0_1_and_1_1: false
     common:
       ss0_index: 0
-      coreset0_index: 12
+      # Required for 10 MHz + srsUE (see srsRAN Project #1278)
+      coreset0_index: 6
   prach:
     prach_config_index: 1
+    total_nof_ra_preambles: 64
+    nof_ssb_per_ro: 1
+    nof_cb_preambles_per_ssb: 64
   pdsch:
     mcs_table: qam64
   pusch:
     mcs_table: qam64
+  # Optional: raise MCS via CSI once dual-UE stable; fallback DCI forbids 256QAM.
   slicing:
     - sst: 1
       sd: 0x010203
+      sched_cfg:
+        # Hard ratios overridden at runtime by aura_quota_bridge; keep permissive here.
+        min_prb_policy_ratio: 0
+        max_prb_policy_ratio: 100
     - sst: 1
       sd: 0x010204
+      sched_cfg:
+        min_prb_policy_ratio: 0
+        max_prb_policy_ratio: 100
 
 log:
-  filename: /results/gnb.log
-  all_level: info
+  # /dev/null: per-slot info logs were ~50 GB/h and filled the disk mid-run.
+  filename: /dev/null
+  all_level: warning
 
 metrics:
   autostart_stdout_metrics: true

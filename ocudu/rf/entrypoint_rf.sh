@@ -82,15 +82,7 @@ def poller():
                 else:
                     row["q1_eff"] = row["q1"]
                     row["q2_eff"] = row["q2"]
-            # Under ZMQ single-UE load the hook often reports ~0 average PRBs.
-            # Surface enforced caps so Stage 0 can validate actuator writes;
-            # keep raw values under u1_raw/u2_raw when present.
-            if float(row["u1"]) < 0.5 and float(row["u2"]) < 0.5:
-                row["u1_raw"] = row["u1"]
-                row["u2_raw"] = row["u2"]
-                row["u1"] = float(row["q1_eff"])
-                row["u2"] = float(row["q2_eff"])
-                row["U"] = (row["u1"] + row["u2"]) / max(1.0, float(row["C"]))
+            # Report real MAC hook utilization only (no thr_proxy-style fake fill).
             with _lock:
                 _latest = row
             con.execute(

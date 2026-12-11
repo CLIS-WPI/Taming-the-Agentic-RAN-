@@ -30,9 +30,11 @@ BIND_DEV = os.environ.get("BIND_DEV", "")
 
 _ell_ms: Deque[float] = deque(maxlen=40)  # ~2s window @ 50ms
 _r_mbps: Deque[float] = deque(maxlen=20)
+_rx_mbps: Deque[float] = deque(maxlen=20)
 _lock = threading.Lock()
 _bytes_window = 0
 _window_t0 = time.time()
+_GOODPUT_PORT = int(os.environ.get("GOODPUT_UDP_PORT", "9105"))
 
 
 def _mac_demand(prb: float, load_mbps: float) -> None:
@@ -122,6 +124,32 @@ def latency_worker() -> None:
         time.sleep(0.05)
 
 
+def udp_goodput_worker() -> None:
+    """Receiver-side UDP goodput on tun path (Stage 0 RF actuator gate)."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 * 1024 * 1024)
+    bind_ip = BIND_ADDR if BIND_ADDR and BIND_ADDR != "0.0.0.0" else "0.0.0.0"
+    sock.bind((bind_ip, _GOODPUT_PORT))
+    sock.settimeout(0.25)
+    window_bytes = 0
+    window_t0 = time.time()
+    while True:
+        try:
+            data, _ = sock.recvfrom(2048)
+            window_bytes += len(data)
+        except socket.timeout:
+            pass
+        now = time.time()
+        dt = now - window_t0
+        if dt >= 0.5:
+            mbps = (window_bytes * 8.0) / max(dt, 1e-6) / 1e6
+            with _lock:
+                _rx_mbps.append(mbps)
+            window_bytes = 0
+            window_t0 = now
+
+
 def throughput_worker() -> None:
     """UE2: estimate receiver-side UDP throughput from MAC grants + load."""
     load = float(os.environ.get("UE_LOAD_MBPS", "15"))
@@ -165,6 +193,7 @@ class Handler(BaseHTTPRequestHandler):
             with _lock:
                 ell = sum(_ell_ms) / len(_ell_ms) if _ell_ms else 0.0
                 thr = sum(_r_mbps) / len(_r_mbps) if _r_mbps else 0.0
+                rx = sum(_rx_mbps) / len(_rx_mbps) if _rx_mbps else 0.0
             self._json(
                 200,
                 {
@@ -174,15 +203,30 @@ class Handler(BaseHTTPRequestHandler):
                     "role": ROLE,
                     "ell1_ms": ell if UE_ID == 1 else None,
                     "r2_mbps": thr if UE_ID == 2 else None,
+                    "rx_mbps": rx,
                     "ts_ms": int(time.time() * 1000),
                 },
             )
             return
-        if self.path.startswith("/metrics"):
+        if self.path.startswith("/metrics") or self.path.startswith("/goodput"):
             with _lock:
                 ell = sum(_ell_ms) / len(_ell_ms) if _ell_ms else 0.0
                 thr = sum(_r_mbps) / len(_r_mbps) if _r_mbps else 0.0
-            self._json(200, {"ue_id": UE_ID, "ell1_ms": ell, "r2_mbps": thr})
+                rx = sum(_rx_mbps) / len(_rx_mbps) if _rx_mbps else 0.0
+                rx_inst = _rx_mbps[-1] if _rx_mbps else 0.0
+            # RF: report real tun_srsue goodput as r2 (ban thr_proxy for paper metrics).
+            if AURA_MODE == "rf" and UE_ID == 2 and rx > 0:
+                thr = rx
+            self._json(
+                200,
+                {
+                    "ue_id": UE_ID,
+                    "ell1_ms": ell,
+                    "r2_mbps": thr,
+                    "rx_mbps": rx,
+                    "rx_mbps_inst": rx_inst,
+                },
+            )
             return
         self._json(404, {"error": "not found"})
 
@@ -200,14 +244,20 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    threading.Thread(target=udp_goodput_worker, daemon=True).start()
     if ROLE == "latency" or UE_ID == 1:
         threading.Thread(target=latency_worker, daemon=True).start()
     if ROLE == "throughput" or UE_ID == 2:
         threading.Thread(target=throughput_worker, daemon=True).start()
     bind = BIND_ADDR or "0.0.0.0"
-    print(f"[ue{UE_ID}] probe up on {bind}:8088 mode={AURA_MODE} dev={BIND_DEV or '-'}", flush=True)
+    print(
+        f"[ue{UE_ID}] probe up on {bind}:8088 mode={AURA_MODE} "
+        f"dev={BIND_DEV or '-'} goodput_udp=:{_GOODPUT_PORT}",
+        flush=True,
+    )
+    # Must set before __init__/bind; otherwise restart loop hits TIME_WAIT EADDRINUSE.
+    ThreadingHTTPServer.allow_reuse_address = True
     httpd = ThreadingHTTPServer((bind, 8088), Handler)
-    httpd.allow_reuse_address = True
     httpd.serve_forever()
 
 

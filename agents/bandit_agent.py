@@ -34,6 +34,9 @@ class LinUCBEfficiencyAgent(BaseAgent):
         self.P = int(os.environ.get("P_MAX", 51))
         self.U_hi = float(os.environ.get("U_HI", 0.92))
         self.U_tgt = float(os.environ.get("U_TGT", 0.70))
+        self.aura_mode = os.environ.get("AURA_MODE", "sim").lower()
+        self.L_max = float(os.environ.get("L_MAX_MS", 25.0))
+        self.R_min = float(os.environ.get("R_MIN_MBPS", 12.0))
         # Context: [1, U, C/P, slack/P, r2_norm]
         self.d = 5
         self.A = {a: np.eye(self.d) for a in ACTIONS}
@@ -79,6 +82,19 @@ class LinUCBEfficiencyAgent(BaseAgent):
         if new_C < max(tel.q1 + tel.q2, 1) and action < 0:
             # Still propose; arbiter INVARIANT may reject → learning signal
             pass
+
+        # RF: peel spare slack in steady; freeze ALL efficiency moves when SLAs
+        # are hot so A_sl composite owns C (avoids DWELL thrash). Cap -3→-2.
+        if self.aura_mode == "rf":
+            slack = tel.C - tel.q1 - tel.q2
+            if tel.r2_mbps < self.R_min or tel.ell1_ms > self.L_max:
+                action = 0
+            elif action < 0 and slack <= 2:
+                action = 0
+            elif action == -3:
+                action = -2
+            elif action > 0 and slack > 6:
+                action = 0  # don't inflate C while headroom remains
 
         self._last_action = action
         self._last_ctx = x

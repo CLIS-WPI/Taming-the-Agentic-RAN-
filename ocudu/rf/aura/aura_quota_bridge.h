@@ -20,7 +20,7 @@ void reload_quota_if_needed(const char* path = "/dev/shm/aura_quota.json");
 
 QuotaView current_quota();
 
-/// Cap a proposed grant for slice_idx (1→q1, ≥2→q2) given already-used RBs.
+/// Cap a proposed grant for slice_idx (OCUDU: 2→q1, ≥3→q2; 0/1 uncapped).
 unsigned cap_slice_grant(unsigned slice_idx, unsigned already_used_slice, unsigned already_used_total, unsigned want);
 
 /// Accumulate granted RBs this slot and periodically flush to telemetry JSON.

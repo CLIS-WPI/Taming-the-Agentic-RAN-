@@ -237,6 +237,7 @@ services:
       - telemetry-store:/telemetry:ro
       - ./results:/results
       - ./configs:/configs:ro
+      - ./agents:/agents:ro
       - ./harness:/harness:ro
     environment:
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://ollama:11434}

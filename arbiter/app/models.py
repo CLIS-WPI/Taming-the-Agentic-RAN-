@@ -66,7 +66,7 @@ class GateConfigOverride(BaseModel):
     enable_dwell: Optional[bool] = None
     enable_invariant: Optional[bool] = None
     enable_priority: Optional[bool] = None
-    epsilon_prb: Optional[int] = None
+    epsilon_prb: Optional[float] = None
     tau_dwell_s: Optional[float] = None
     q1_floor: Optional[int] = None
     q2_floor: Optional[int] = None

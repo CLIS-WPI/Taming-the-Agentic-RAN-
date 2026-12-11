@@ -20,6 +20,8 @@ echo "[ue${UE_ID}] starting srsue (5G-SA ZMQ) + probes"
     if ip link show tun_srsue >/dev/null 2>&1; then
       ADDR=$(ip -4 -o addr show tun_srsue | awk '{print $4}' | cut -d/ -f1 || true)
       echo "[ue${UE_ID}] tun_srsue up addr=${ADDR}"
+      # Keep PDU MTU conservative for ZMQ RF (avoid IP frag stalls)
+      ip link set tun_srsue mtu 1300 || true
       iperf3 -s -D -p 5201 ${ADDR:+-B "$ADDR"} || true
       break
     fi

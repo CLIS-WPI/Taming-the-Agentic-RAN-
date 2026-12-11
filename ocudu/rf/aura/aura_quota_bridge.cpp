@@ -17,6 +17,7 @@ std::atomic<uint64_t> g_last_reload_ms{0};
 std::atomic<uint64_t> g_u1{0};
 std::atomic<uint64_t> g_u2{0};
 std::atomic<uint64_t> g_last_flush_ms{0};
+std::atomic<int> g_logged_map{0};
 
 uint64_t now_ms()
 {
@@ -52,6 +53,18 @@ void scale(QuotaView& q)
   }
   q.q1_eff = (q.q1 * q.C + total / 2) / total;
   q.q2_eff = q.C - q.q1_eff;
+}
+
+/// OCUDU: 0=SRB, 1=DEFAULT_DRB, 2=first NSSAI→UE1/q1, ≥3=second NSSAI→UE2/q2.
+inline int aura_ue_from_slice(unsigned slice_idx)
+{
+  if (slice_idx == 2U) {
+    return 1;
+  }
+  if (slice_idx >= 3U) {
+    return 2;
+  }
+  return 0;
 }
 
 } // namespace
@@ -96,7 +109,11 @@ unsigned cap_slice_grant(unsigned slice_idx, unsigned already_used_slice, unsign
 {
   reload_quota_if_needed();
   const QuotaView q = current_quota();
-  const unsigned qi = (slice_idx <= 1) ? static_cast<unsigned>(q.q1_eff) : static_cast<unsigned>(q.q2_eff);
+  const int ue = aura_ue_from_slice(slice_idx);
+  if (ue == 0) {
+    return want;
+  }
+  const unsigned qi = (ue == 1) ? static_cast<unsigned>(q.q1_eff) : static_cast<unsigned>(q.q2_eff);
   const unsigned rem_ue = (qi > already_used_slice) ? (qi - already_used_slice) : 0U;
   const unsigned rem_cap = (static_cast<unsigned>(q.C) > already_used_total) ? (static_cast<unsigned>(q.C) - already_used_total) : 0U;
   unsigned grant = want;
@@ -111,15 +128,30 @@ unsigned cap_slice_grant(unsigned slice_idx, unsigned already_used_slice, unsign
 
 void note_grant(unsigned slice_idx, unsigned nof_rbs)
 {
-  if (slice_idx <= 1) {
+  const int ue = aura_ue_from_slice(slice_idx);
+  if (ue == 1) {
     g_u1.fetch_add(nof_rbs, std::memory_order_relaxed);
-  } else {
+  } else if (ue == 2) {
     g_u2.fetch_add(nof_rbs, std::memory_order_relaxed);
   }
 }
 
 void note_candidate(unsigned slice_idx, unsigned max_rbs)
 {
+  if (g_logged_map.load(std::memory_order_relaxed) == 0 && max_rbs > 0) {
+    if (g_logged_map.exchange(1) == 0) {
+      const QuotaView q = current_quota();
+      const int ue = aura_ue_from_slice(slice_idx);
+      std::fprintf(stderr,
+                   "[aura_quota] slice_idx=%u → ue=%d qi=%d (q1_eff=%d q2_eff=%d C=%d)\n",
+                   slice_idx,
+                   ue,
+                   ue == 1 ? q.q1_eff : (ue == 2 ? q.q2_eff : -1),
+                   q.q1_eff,
+                   q.q2_eff,
+                   q.C);
+    }
+  }
   // Until store_grant is instrumented, treat the capped candidate as the
   // granted opportunity for this scheduling decision.
   note_grant(slice_idx, max_rbs);
@@ -138,8 +170,7 @@ void flush_grants_if_due(const char* out_path)
   const uint64_t u1_raw = g_u1.exchange(0, std::memory_order_relaxed);
   const uint64_t u2_raw = g_u2.exchange(0, std::memory_order_relaxed);
   const QuotaView q = current_quota();
-  // 15 kHz SCS → 1 ms slot; 30 kHz → 0.5 ms. Use dt_ms as slot count @ 15 kHz
-  // and double for 30 kHz via env-free heuristic: prefer dt as denominator.
+  // 15 kHz SCS → 1 ms slot; divide raw RB·candidate counts by dt_ms ≈ slots.
   const double slots = std::max(1.0, double(dt));
   const double u1 = double(u1_raw) / slots;
   const double u2 = double(u2_raw) / slots;

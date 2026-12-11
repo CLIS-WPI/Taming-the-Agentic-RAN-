@@ -81,8 +81,16 @@ REGIMES = {
 
 
 def step_up_windows(t0_ms: int, duration_s: float) -> List[tuple]:
-    """Absolute ms windows for step_up phases in the 2-cycle traffic script."""
+    """Absolute ms windows for step_up phases in the traffic script."""
+    import os
+
     windows = []
+    if os.environ.get("AURA_MODE", "sim").lower() == "rf" and os.environ.get(
+        "RF_QUICK_TRAFFIC", "0"
+    ).lower() in {"1", "true", "yes"}:
+        # Compressed 90s RF quick: step_up in [20, 50)
+        windows.append((t0_ms + 20_000, t0_ms + 50_000))
+        return windows
     t = 0.0
     while t < duration_s:
         # within each 180s cycle: [30,90)
@@ -92,9 +100,15 @@ def step_up_windows(t0_ms: int, duration_s: float) -> List[tuple]:
 
 
 def run_stage1(reps: int = 5, duration_s: float = 360.0, quick: bool = False) -> Dict[str, Any]:
+    aura_mode = os.environ.get("AURA_MODE", "sim").lower()
     if quick:
-        reps, duration_s = min(reps, 1), min(duration_s, 60.0)
+        reps = min(reps, 1)
+        # RF quick needs steady→step_up→step_down (~90s), same as Stage 2.
+        duration_s = min(duration_s, 90.0 if aura_mode == "rf" else 60.0)
+        if aura_mode == "rf":
+            os.environ["RF_QUICK_TRAFFIC"] = "1"
     L_max = load_Lmax()
+    os.environ["L_MAX_MS"] = str(L_max)
     print(f"=== Stage 1: Core Matrix ({reps} reps × {duration_s}s) L_max={L_max:.2f} ===")
 
     # Establish Static mean C baseline from first Static rep (or nominal 40)

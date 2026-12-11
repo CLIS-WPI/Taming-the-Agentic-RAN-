@@ -46,27 +46,46 @@ REGIMES = {
 
 
 def run_stage2(reps: int = 3, duration_s: float = 360.0, quick: bool = False) -> Dict[str, Any]:
+    aura_mode = os.environ.get("AURA_MODE", "sim").lower()
     if quick:
-        reps, duration_s = min(reps, 1), min(duration_s, 45.0)
+        reps = min(reps, 1)
+        # RF quick needs steady→step_up→step_down (~90s); sim stays short.
+        duration_s = min(duration_s, 90.0 if aura_mode == "rf" else 45.0)
+        if aura_mode == "rf":
+            os.environ["RF_QUICK_TRAFFIC"] = "1"
     L_max = load_Lmax()
-    static_mean_C = 40.0
+    # Agents read L_MAX_MS from env; keep it aligned with calibrated metrics.
+    os.environ["L_MAX_MS"] = str(L_max)
+    static_mean_C = float(os.environ.get("C_NOMINAL", "40"))
+    if aura_mode == "rf":
+        static_mean_C = float(os.environ.get("RF_C_INIT", os.environ.get("C_NOMINAL", "48")))
     cal = RESULTS / "stage1_report.json"
-    if cal.exists():
-        static_mean_C = float(json.loads(cal.read_text()).get("static_mean_C", 40.0))
+    if cal.exists() and aura_mode != "rf":
+        static_mean_C = float(json.loads(cal.read_text()).get("static_mean_C", static_mean_C))
 
-    print(f"=== Stage 2: Heterogeneous Agentic Matrix ({reps}×{duration_s}s) ===")
+    print(
+        f"=== Stage 2: Heterogeneous Agentic Matrix ({reps}×{duration_s}s) "
+        f"L_max={L_max:.2f} static_C={static_mean_C:.0f} R_min={R_MIN} ==="
+    )
     all_summaries = []
     details = []
+    llm_stats: Dict[str, Any] = {}
 
     for regime, spec in REGIMES.items():
         rep_summaries = []
+        regime_llm_ms: list = []
         for rep in range(reps):
             print(f"[stage2] → {regime}/rep{rep}")
+            cfg = dict(spec["cfg"])
+            if aura_mode == "rf":
+                # Ensure DEADBAND epsilon is active for AURA regimes.
+                if not cfg.get("bypass"):
+                    cfg["epsilon_prb"] = float(os.environ.get("EPSILON_PRB", "1.5"))
             bounds = run_regime(
                 regime=regime,
                 agents=spec["agents"],
                 duration_s=duration_s,
-                arbiter_cfg=spec["cfg"],
+                arbiter_cfg=cfg,
             )
             log_run("stage2", regime, rep, bounds["t0_ms"], bounds["t1_ms"])
             tel = load_telemetry(TELEMETRY_DB, bounds["t0_ms"], bounds["t1_ms"])
@@ -90,11 +109,26 @@ def run_stage2(reps: int = 3, duration_s: float = 360.0, quick: bool = False) ->
 
             # LLM latency CDF snippet
             llm_ms = [d["llm_inference_ms"] for d in dec if d["llm_inference_ms"] is not None]
+            regime_llm_ms.extend(llm_ms)
             if llm_ms:
                 print(
-                    f"    llm_inference_ms p50={np.percentile(llm_ms,50):.1f} "
+                    f"    llm_inference_ms mean={float(np.mean(llm_ms)):.1f} "
+                    f"p50={np.percentile(llm_ms,50):.1f} "
                     f"p95={np.percentile(llm_ms,95):.1f}"
                 )
+
+        if regime_llm_ms:
+            llm_stats[regime] = {
+                "n": len(regime_llm_ms),
+                "mean_ms": float(np.mean(regime_llm_ms)),
+                "p50_ms": float(np.percentile(regime_llm_ms, 50)),
+                "p95_ms": float(np.percentile(regime_llm_ms, 95)),
+            }
+            print(
+                f"[stage2] {regime} llm_inference_ms "
+                f"mean={llm_stats[regime]['mean_ms']:.1f} "
+                f"p95={llm_stats[regime]['p95_ms']:.1f} n={llm_stats[regime]['n']}"
+            )
 
         avg = RegimeSummary(
             regime=regime,
@@ -120,7 +154,12 @@ def run_stage2(reps: int = 3, duration_s: float = 360.0, quick: bool = False) ->
         all_summaries.append(avg)
 
     print_summary_table(all_summaries)
-    out = {"L_max_ms": L_max, "summaries": [s.__dict__ for s in all_summaries], "details": details}
+    out = {
+        "L_max_ms": L_max,
+        "summaries": [s.__dict__ for s in all_summaries],
+        "llm_inference_ms": llm_stats,
+        "details": details,
+    }
     RESULTS.mkdir(parents=True, exist_ok=True)
     (RESULTS / "stage2_report.json").write_text(json.dumps(out, indent=2, default=str))
     return out
