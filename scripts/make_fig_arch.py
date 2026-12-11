@@ -67,12 +67,12 @@ def main() -> None:
     fig.patch.set_facecolor("white")
     ax.set_facecolor("white")
 
-    # Control plane
-    rbox(ax, 1.2, 40.2, 30.6, 21.6, "#F6E6D4")
-    label(ax, 16.5, 57.6, "Agents", size=7.0, weight="bold")
-    label(ax, 16.5, 52.4, r"$A_{\mathrm{sl}}$  rule / Ollama LLM", size=5.7)
-    label(ax, 16.5, 47.6, r"$A_{\mathrm{en}}$  rule / LinUCB", size=5.7)
-    label(ax, 16.5, 43.4, "heterogeneous", size=5.2, color="#444444")
+    # Control plane. The agent box is wide enough that A_sl stays off the border.
+    rbox(ax, 1.0, 40.2, 33.4, 21.6, "#F6E6D4")
+    label(ax, 17.7, 57.6, "Agents", size=6.6, weight="bold")
+    label(ax, 17.7, 52.4, r"$A_{\mathrm{sl}}$  rule / Ollama LLM", size=4.9)
+    label(ax, 17.7, 47.6, r"$A_{\mathrm{en}}$  rule / LinUCB", size=4.9)
+    label(ax, 17.7, 43.4, "heterogeneous", size=4.8, color="#444444")
 
     rbox(ax, 36.6, 40.2, 62.2, 21.6, "#D7E7F6")
     label(ax, 67.7, 57.6, "AURA Arbiter", size=7.0, weight="bold")
@@ -85,9 +85,9 @@ def main() -> None:
     ]
     for x, y, w, h, text in gates:
         rbox(ax, x, y, w, h, "#FFFFFF", lw=0.4, rad=0.35)
-        label(ax, x + w / 2, y + h / 2, text, size=5.15)
+        label(ax, x + w / 2, y + h / 2, text, size=4.7)
 
-    arrow(ax, (32.0, 51.0), (36.4, 51.0))
+    arrow(ax, (34.6, 51.0), (36.4, 51.0))
 
     # Shared quota file, written only by the arbiter
     rbox(ax, 36.6, 28.6, 62.2, 8.2, "#E4F3E4")
@@ -98,34 +98,34 @@ def main() -> None:
     # Data plane
     rbox(ax, 1.2, 2.2, 22.4, 22.4, "#F3F3F3")
     label(ax, 12.4, 19.6, "Open5GS", size=6.6, weight="bold")
-    label(ax, 12.4, 15.4, "AMF / SMF / UPF", size=5.2)
+    label(ax, 12.4, 15.4, "AMF / SMF / UPF", size=4.6)
     label(ax, 12.4, 11.6, "2 slices", size=5.2)
     label(ax, 12.4, 7.6, "core", size=5.0, color="#444444")
 
-    rbox(ax, 27.6, 2.2, 28.4, 22.4, "#E7EEF8")
-    label(ax, 41.8, 20.2, "OCUDU gNB", size=6.6, weight="bold")
-    label(ax, 41.8, 16.2, "10 MHz  Band 3 FDD", size=5.15)
-    label(ax, 41.8, 12.4, "aura_quota_bridge", size=5.15)
-    label(ax, 41.8, 8.6, "MAC scheduler", size=5.15)
+    rbox(ax, 27.2, 2.2, 27.2, 22.4, "#E7EEF8")
+    label(ax, 40.8, 20.2, "OCUDU gNB", size=6.2, weight="bold")
+    label(ax, 40.8, 16.2, "10 MHz  Band 3 FDD", size=4.55)
+    label(ax, 40.8, 12.4, "aura_quota_bridge", size=4.9)
+    label(ax, 40.8, 8.6, "MAC scheduler", size=4.9)
 
-    rbox(ax, 59.8, 2.2, 16.6, 22.4, "#F7F1E4")
-    label(ax, 68.1, 16.8, "GNU Radio", size=6.0, weight="bold")
-    label(ax, 68.1, 12.6, "ZMQ broker", size=5.3)
+    rbox(ax, 57.2, 2.2, 19.0, 22.4, "#F7F1E4")
+    label(ax, 66.7, 16.2, "GNU Radio", size=5.2, weight="bold")
+    label(ax, 66.7, 11.6, "ZMQ broker", size=4.8)
 
-    rbox(ax, 80.2, 13.6, 18.6, 11.0, "#F8E4D8")
-    label(ax, 89.5, 20.2, "UE1", size=6.2, weight="bold")
-    label(ax, 89.5, 16.6, "OWD probe", size=5.2)
+    rbox(ax, 78.4, 13.6, 20.6, 11.0, "#F8E4D8")
+    label(ax, 88.7, 20.0, "UE1", size=5.6, weight="bold")
+    label(ax, 88.7, 16.6, "OWD probe", size=4.7)
 
-    rbox(ax, 80.2, 2.2, 18.6, 10.6, "#E5F2E4")
-    label(ax, 89.5, 8.6, "UE2", size=6.2, weight="bold")
-    label(ax, 89.5, 5.2, "UDP throughput", size=5.0)
+    rbox(ax, 78.4, 2.2, 20.6, 10.6, "#E5F2E4")
+    label(ax, 88.7, 8.4, "UE2", size=5.6, weight="bold")
+    label(ax, 88.7, 5.0, "UDP throughput", size=4.1)
 
     arrow(ax, (23.8, 13.4), (27.4, 13.4), style="<|-|>")
-    arrow(ax, (56.2, 13.4), (59.6, 13.4), style="<|-|>")
-    arrow(ax, (76.6, 18.8), (80.0, 18.8), style="<|-|>")
-    arrow(ax, (76.6, 7.6), (80.0, 7.6), style="<|-|>")
+    arrow(ax, (54.6, 13.4), (57.0, 13.4), style="<|-|>")
+    arrow(ax, (76.4, 18.8), (78.2, 18.8), style="<|-|>")
+    arrow(ax, (76.4, 7.6), (78.2, 7.6), style="<|-|>")
     # Quota file feeds the OCUDU MAC scheduler (left side of the quota bar).
-    arrow(ax, (41.8, 28.4), (41.8, 24.8))
+    arrow(ax, (40.8, 28.4), (40.8, 24.8))
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT, dpi=300)
