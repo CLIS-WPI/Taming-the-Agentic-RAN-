@@ -127,7 +127,7 @@ Note that priority $\rho$ is an operator policy input reflecting SLA contracts: 
 
 \begin{figure}[t]
 \centering
-\framebox{\parbox{0.92\linewidth}{\centering\vspace{0.9cm}\small [Figure 1 Placeholder: Dockerized AURA v2 Architecture --- Open5GS, OCUDU gNB + MAC Quota Hook, Dual ZMQ srsUE, Arbiter (4 Gates + Composite), Ollama LLM \& LinUCB Agents]\vspace{0.9cm}}}
+\includegraphics[width=\columnwidth]{figures/fig_arch.pdf}
 \caption{\sys{} v2 testbed architecture. Only the arbiter has write permission to the shared \texttt{tmpfs} quota table enforced by the OCUDU MAC scheduler.}
 \label{fig:arch}
 \end{figure}
@@ -142,7 +142,7 @@ Before agent experiments, Stage~0 enforces two mandatory RF gates over live \tex
     \item \textbf{Single-UE RF Goodput Sweep:} Under saturating downlink UDP to UE$_1$, sweeping $q_1 \in \{13, 25, 38\}$ PRBs scales real receiver goodput monotonically from \textbf{10.98\,Mbps} ($u_1=9.38$) to \textbf{26.46\,Mbps} ($u_1=24.55$) and \textbf{36.44\,Mbps} ($u_1=33.50$), a \textbf{$3.32\times$} increase confirming exact MAC PRB cap adherence.
     \item \textbf{Concurrent 2-UE Directionality:} With both UEs attached simultaneously, equal quotas ($25{:}25$) yield $6.3/11.1$\,Mbps ($u_1{=}18.1, u_2{=}16.4$), while an asymmetric split ($13{:}38$) shifts throughput directionally to $4.0/15.2$\,Mbps ($u_1{=}9.4, u_2{=}27.5$, a $3.8\times$ ratio).
 \end{itemize}
-We configure a 10\,MHz traffic script: 60\,s steady state ($5.5$\,Mbps per UE), followed by two independent load cycles each stepping UE$_1$ up to $11$\,Mbps for 90\,s and back down to $5.5$\,Mbps for 60\,s (360\,s total). Initial state is $(q_1, q_2, C) = (18, 16, 48)$ (giving \Aen{} legitimate headroom to save PRBs vs.\ \textsc{Static}), $T_a=5$\,s, $\tau_d=8$\,s, $\epsilon=1.5$\,PRB, $R_{\min}=9.0$\,Mbps, and locked $L_{\max}=9.5$\,ms.
+We configure a 10\,MHz traffic script of two 180\,s cycles (360\,s total). Each cycle is a 30\,s steady load (UE$_1$ at $5.5$\,Mbps, UE$_2$ at $11$\,Mbps), a 60\,s step-up (UE$_1$ at $13$\,Mbps, UE$_2$ held at $11$\,Mbps), then a 90\,s return to that steady load. Initial state is $(q_1, q_2, C) = (18, 16, 48)$ (giving \Aen{} legitimate headroom to save PRBs vs.\ \textsc{Static}), $T_a=5$\,s, $\tau_d=8$\,s, $\epsilon=1.5$\,PRB, $R_{\min}=9.0$\,Mbps, and locked $L_{\max}=9.5$\,ms.
 
 \subsection{Stage 1: Core Matrix and Ablation (Rule-Based)}
 Table~\ref{tab:stage1} compares six regimes over 5 repetitions each (mean $\pm\sigma$ across runs): \textsc{Static}, \textsc{Single-SL} (only \Asl{}), \textsc{Single-EN} (only \Aen{}), \textsc{Direct}, \textsc{Invariant-Only} (ablation with only Gate~4 enabled), and \textsc{\sys{}-Full} (all 4 gates + composite proposals).
@@ -152,7 +152,8 @@ Table~\ref{tab:stage1} compares six regimes over 5 repetitions each (mean $\pm\s
 \label{tab:stage1}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{2.8pt}
+\setlength{\tabcolsep}{2.2pt}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{lcccccc}
 \toprule
 Regime & Save\% & LatV\% & LatStep\% & ThrV\% & $q_1$ Amp & $C$ Amp (c2) \\
@@ -164,7 +165,7 @@ Regime & Save\% & LatV\% & LatStep\% & ThrV\% & $q_1$ Amp & $C$ Amp (c2) \\
 \textsc{Inv.-Only}      & $14.0{\pm}0.1$ & $11.3{\pm}2.5$ & $33.4{\pm}6.7$ & $0.2{\pm}0.3$  & $16.0$  & $12.0$ \\
 \textsc{\sys{}-Full}    & $14.8{\pm}1.3$ & $9.1{\pm}1.7$  & $26.5{\pm}5.1$ & $0.0$          & $16.0$  & $13.6$ \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 Neither \textsc{Single-SL} nor \textsc{Single-EN} causes cross-slice starvation ($0.0\%$ \texttt{ThrV}) or runaway quota growth alone, isolating the pathology to multi-agent interaction. Under \textsc{Direct}, \Aen{} drives $C$ to its floor during cycle~1 (leaving $C$ pinned at $0.0$ cycle-2 amplitude) while \Asl{} diverges unchecked ($q_1$ settled amplitude $148.0$\,PRBs), starving slice~2 in $65.2{\pm}9.3\%$ of windows and leaving surge latency violations at $89.0\%$. In contrast, \textsc{\sys{}-Full} strictly outperforms \textsc{Static} on every metric (Fig.~\ref{fig:sla}): it saves $14.8{\pm}1.3\%$ PRB capacity, cuts surge latency violations from $97.5\%$ to $26.5{\pm}5.1\%$, and holds slice-2 starvation at $0.0\%$. Here, the non-zero cycle-2 cap excursion ($13.6$\,PRBs) reflects controlled elastic load-following (expanding $C$ via composite proposals during \texttt{step\_up} and peeling it back during \texttt{step\_down}) rather than destructive oscillation.
@@ -179,7 +180,8 @@ Table~\ref{tab:stage2} evaluates \sys{} over 3 repetitions $\times$ 360\,s when 
 \label{tab:stage2}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{2.3pt}
+\setlength{\tabcolsep}{2.2pt}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{lccccccc}
 \toprule
 Regime & Save\% & LatV\% & LatStep\% & ThrV\% & \texttt{INV} & \texttt{DB} & \texttt{ST} \\
@@ -188,7 +190,7 @@ Regime & Save\% & LatV\% & LatStep\% & ThrV\% & \texttt{INV} & \texttt{DB} & \te
 \textsc{\sys{}-LLM}    & $14.2{\pm}0.2$ & $11.1{\pm}2.9$ & $33.0{\pm}8.6$ & $0.2{\pm}0.3$  & $35$ & $0$ & $0$ \\
 \textsc{\sys{}-MultiAI}& $9.5{\pm}0.5$  & $10.2{\pm}0.3$ & $30.5{\pm}0.9$ & $0.0$          & $5$  & $6$ & $1$ \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 Under \textsc{Direct-LLM}, unarbitrated cap shrinkage achieves $32.8\%$ PRB savings only by inflicting severe SLA damage: $91.0{\pm}1.0\%$ slice-1 surge latency violations and $72.1{\pm}2.9\%$ slice-2 throughput starvation. Under \textsc{\sys{}-LLM} and \textsc{\sys{}-MultiAI}, the arbiter virtually eliminates slice-2 starvation ($0.2\%$ and $0.0\%$), cuts surge latency violations roughly threefold (down to $33.0\%$ and $30.5\%$) via composite proposals, and retains $9.5$--$14.2\%$ PRB savings over \textsc{Static}. Crucially, when both agents are adaptive (\textsc{\sys{}-MultiAI}), the LinUCB bandit and LLM emit variable step sizes and asynchronous queries that exercise the \texttt{DEADBAND} (\texttt{DB}=6) and \texttt{STALE\_STATE} (\texttt{ST}=1) gates alongside \texttt{INV} ($5$), confirming that all protection layers operate seamlessly on black-box AI agents. Fig.~\ref{fig:traj} shows why: on a representative $360$\,s run, \textsc{Direct-LLM} lets $q_1$ run away past $120$\,PRBs while $C$ collapses and $\ell_1$ stays far above $L_{\max}$ through the second surge, whereas \textsc{\sys{}-MultiAI} keeps both $q_1$ and $C$ inside a narrow elastic band and returns $\ell_1$ to the $L_{\max}=9.5$\,ms line after each step-up.
@@ -215,6 +217,8 @@ On the H100 GPU, Ollama structured-JSON inference averages $481$--$485$\,ms ($p_
 \label{tab:scale}
 \centering
 \scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{lccccc}
 \toprule
 Concurrent Agents ($N$) & 10 & 50 & 100 & 500 & 1000 \\
@@ -223,7 +227,7 @@ p50 latency (ms) & 4.65 & 15.94 & 21.88 & 102.00 & 112.60 \\
 p95 latency (ms) & 5.63 & 26.86 & 43.90 & 213.55 & 251.01 \\
 p99 latency (ms) & 5.99 & 30.21 & 50.58 & 240.40 & 340.24 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 \begin{figure}[t]
