@@ -88,6 +88,7 @@ def set_config(body: GateConfigOverride) -> Dict[str, Any]:
             "q1_floor": state.cfg.q1_floor,
             "q2_floor": state.cfg.q2_floor,
             "p_max": state.cfg.p_max,
+            "clip_physical": state.cfg.clip_physical,
         },
     }
 

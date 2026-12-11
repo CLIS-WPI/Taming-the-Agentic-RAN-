@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -19,9 +20,28 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
 FIG = ROOT / "figures"
-SKILL = Path("/home/tanglab/.claude/skills/scientific-visualization/scripts")
-sys.path.insert(0, str(SKILL))
-from style_presets import style_context  # noqa: E402
+
+
+@contextmanager
+def style_context(*_args, **_kwargs):
+    """IEEE-column defaults. No dependency on a machine-local style package."""
+    with plt.rc_context(
+        {
+            "pdf.fonttype": 42,
+            "ps.fonttype": 42,
+            "font.family": "sans-serif",
+            "font.sans-serif": ["DejaVu Sans", "Arial", "Helvetica"],
+            "font.size": 8,
+            "axes.linewidth": 0.6,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "figure.facecolor": "white",
+            "savefig.facecolor": "white",
+            "savefig.dpi": 300,
+            "savefig.bbox": "standard",
+        }
+    ):
+        yield
 
 CLEAN_T0 = 1_796_970_084_000  # 2026-12-11 01:21:24-05:00
 L_MAX = 9.5

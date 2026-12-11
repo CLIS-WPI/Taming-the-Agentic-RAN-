@@ -40,6 +40,8 @@ class ArbiterConfig:
     enable_dwell: bool = True
     enable_invariant: bool = True
     enable_priority: bool = True
+    # Direct-Clip baseline only. The reported Direct regime leaves this off.
+    clip_physical: bool = False
 
     @classmethod
     def from_env(cls) -> "ArbiterConfig":
@@ -61,4 +63,5 @@ class ArbiterConfig:
             enable_dwell=_b("ENABLE_DWELL", True),
             enable_invariant=_b("ENABLE_INVARIANT", True),
             enable_priority=_b("ENABLE_PRIORITY", True),
+            clip_physical=_b("CLIP_PHYSICAL", False),
         )

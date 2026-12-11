@@ -280,6 +280,49 @@ def agent_loop(
         t.join()
 
 
+def write_run_meta(regime: str, arbiter_cfg: dict, period_s: float, duration_s: float, t0_ms: int) -> None:
+    """Record the settings of this run. Missing git or Docker does not fail the run."""
+    import subprocess
+
+    def _out(cmd: list) -> str:
+        try:
+            return subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL, timeout=3).strip()
+        except Exception:
+            return ""
+
+    digests = _out(["docker", "image", "ls", "--format", "{{.Repository}}:{{.Tag}} {{.ID}}", "--filter", "reference=tamming*"])
+    meta = {
+        "regime": regime,
+        "t0_ms": t0_ms,
+        "duration_s": duration_s,
+        "period_s": period_s,
+        "arbiter_cfg": arbiter_cfg,
+        "commit": _out(["git", "-C", "/workspace", "rev-parse", "HEAD"]) or _out(["git", "rev-parse", "HEAD"]),
+        "ollama_model": os.environ.get("OLLAMA_MODEL", ""),
+        "aura_mode": AURA_MODE,
+        "p_max": os.environ.get("P_MAX", ""),
+        "tau_dwell_s": os.environ.get("TAU_DWELL_S", ""),
+        "l_max_ms": os.environ.get("L_MAX_MS", ""),
+        "r_min_mbps": os.environ.get("R_MIN_MBPS", ""),
+        "image_ids": digests,
+    }
+    try:
+        RESULTS.mkdir(parents=True, exist_ok=True)
+        path = RESULTS / "run_meta.json"
+        rows = []
+        if path.exists():
+            try:
+                rows = json.loads(path.read_text())
+            except Exception:
+                rows = []
+        if not isinstance(rows, list):
+            rows = [rows]
+        rows.append(meta)
+        path.write_text(json.dumps(rows, indent=2))
+    except Exception as exc:  # noqa: BLE001
+        print(f"[run_meta] skip: {exc}")
+
+
 def run_regime(
     regime: str,
     agents: List[str],
@@ -298,6 +341,7 @@ def run_regime(
         force_quota(20, 20, 40)
     stop = threading.Event()
     t0_ms = int(time.time() * 1000)
+    write_run_meta(regime, arbiter_cfg, period_s, duration_s, t0_ms)
     traffic_t = threading.Thread(target=run_traffic, args=(duration_s, stop), daemon=True)
     traffic_t.start()
     agent_t = None

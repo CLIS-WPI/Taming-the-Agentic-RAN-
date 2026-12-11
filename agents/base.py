@@ -73,10 +73,12 @@ class BaseAgent(ABC):
         body = {
             "agent_id": self.agent_id,
             "obs_version": tel.obs_version,
-            "req_ts_ms": int(time.time() * 1000),
+            # TTL starts at the KPI sample, so inference time counts against it.
+            "req_ts_ms": int(tel.ts_ms),
             "ttl_ms": ttl_ms,
             "priority": self.priority,
             "changes": changes,
+            "read_vars": ["q1", "q2", "C"],
         }
         t0 = time.perf_counter()
         resp = self._client.post(f"{self.arbiter_url}/propose", json=body)

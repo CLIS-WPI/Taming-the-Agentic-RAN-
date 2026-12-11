@@ -149,6 +149,7 @@ class ArbiterState:
             "enable_dwell": self.cfg.enable_dwell,
             "enable_invariant": self.cfg.enable_invariant,
             "enable_priority": self.cfg.enable_priority,
+            "clip_physical": self.cfg.clip_physical,
         }
         data.update({k: v for k, v in kwargs.items() if v is not None and k in data})
         self.cfg = ArbiterConfig(**data)

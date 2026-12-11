@@ -26,6 +26,14 @@ def apply_changes(current: ResourceState, changes: dict) -> ResourceState:
     )
 
 
+def watched_vars(proposal: Proposal) -> set:
+    """Variables whose version the proposal claims to have observed."""
+    watched = set(proposal.changes)
+    if proposal.read_vars:
+        watched.update(proposal.read_vars)
+    return watched
+
+
 def gate_stale_state(
     proposal: Proposal,
     state: ArbiterState,
@@ -39,7 +47,7 @@ def gate_stale_state(
     if (now - proposal.req_ts_ms) > proposal.ttl_ms:
         return "STALE_STATE"
     with state._lock:
-        for var in proposal.changes:
+        for var in watched_vars(proposal):
             if proposal.obs_version < state.last_write_version.get(var, 0):
                 return "STALE_STATE"
     return None
@@ -117,6 +125,9 @@ def evaluate_proposal(
             return GateResult(False, "INVARIANT", post)
         if post.q1 < cfg.q1_floor or post.q2 < cfg.q2_floor:
             return GateResult(False, "INVARIANT", post)
+        # Direct-Clip only. Unclipped Direct may request qi above the cell cap.
+        if cfg.clip_physical and (post.q1 > cfg.p_max or post.q2 > cfg.p_max):
+            return GateResult(False, "INVARIANT", post)
         return GateResult(True, None, post)
 
     for check in (
@@ -139,10 +150,11 @@ def admit(
     now_ms: Optional[int] = None,
     now_s: Optional[float] = None,
 ) -> Tuple[GateResult, Optional[int]]:
-    """Evaluate and, if admitted, commit atomically. Returns (result, new_version)."""
+    """Evaluate and commit under one lock. Returns (result, new_version)."""
     cfg = cfg or state.cfg
-    result = evaluate_proposal(proposal, state, cfg, now_ms=now_ms, now_s=now_s)
-    if not result.admitted or result.post_state is None:
-        return result, None
-    new_version = state.apply_absolute(result.post_state, set(proposal.changes.keys()))
-    return result, new_version
+    with state._lock:
+        result = evaluate_proposal(proposal, state, cfg, now_ms=now_ms, now_s=now_s)
+        if not result.admitted or result.post_state is None:
+            return result, None
+        new_version = state.apply_absolute(result.post_state, set(proposal.changes.keys()))
+        return result, new_version

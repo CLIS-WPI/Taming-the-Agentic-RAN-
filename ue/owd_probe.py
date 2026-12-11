@@ -225,6 +225,7 @@ class Handler(BaseHTTPRequestHandler):
                     "r2_mbps": thr,
                     "rx_mbps": rx,
                     "rx_mbps_inst": rx_inst,
+                    "sample_ts_ms": int(time.time() * 1000),
                 },
             )
             return

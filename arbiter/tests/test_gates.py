@@ -1,6 +1,7 @@
 """Unit tests for AURA v2 admission gates (all four, strict order)."""
 from __future__ import annotations
 
+import threading
 import time
 from pathlib import Path
 
@@ -41,7 +42,15 @@ def state(cfg: ArbiterConfig) -> ArbiterState:
     return s
 
 
-def _prop(changes, obs_version=0, req_ts_ms=None, ttl_ms=2000, priority=Priority.SLA_RESTORE, agent="A_test"):
+def _prop(
+    changes,
+    obs_version=0,
+    req_ts_ms=None,
+    ttl_ms=2000,
+    priority=Priority.SLA_RESTORE,
+    agent="A_test",
+    read_vars=None,
+):
     return Proposal(
         agent_id=agent,
         obs_version=obs_version,
@@ -49,6 +58,7 @@ def _prop(changes, obs_version=0, req_ts_ms=None, ttl_ms=2000, priority=Priority
         ttl_ms=ttl_ms,
         priority=priority,
         changes=changes,
+        read_vars=read_vars,
     )
 
 
@@ -222,3 +232,99 @@ class TestOrderAndApply:
         admit(_prop({"C": -2}), state)
         data = Path(cfg.quota_path).read_text()
         assert '"q1"' in data and '"C"' in data
+
+
+class TestSerialization:
+    def test_concurrent_commits_do_not_drop_an_accepted_write(self, state):
+        """Both q1+=2 and q2+=2 accepted must land on (20, 18, 48), not a lost update."""
+        state.force_set(18, 16, 48)
+        _fresh(state)
+        obs = state.version()
+        barrier = threading.Barrier(2)
+        results = []
+        lock = threading.Lock()
+
+        def worker(changes, agent):
+            barrier.wait()
+            result, _ver = admit(_prop(changes, obs_version=obs, agent=agent), state)
+            with lock:
+                results.append(result.admitted)
+
+        threads = [
+            threading.Thread(target=worker, args=({"q1": 2}, "A")),
+            threading.Thread(target=worker, args=({"q2": 2}, "B")),
+        ]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        snap = state.snapshot()
+        n_ok = sum(1 for ok in results if ok)
+        if n_ok == 2:
+            assert (snap.q1, snap.q2, snap.C) == (20, 18, 48)
+        elif n_ok == 1:
+            assert snap.q1 + snap.q2 == 36 and snap.C == 48
+        else:
+            assert (snap.q1, snap.q2, snap.C) == (18, 16, 48)
+        assert not (n_ok == 2 and (snap.q1, snap.q2) in {(20, 16), (18, 18)})
+
+    def test_read_set_rejects_q1_proposal_after_c_write(self, state):
+        state.force_set(18, 16, 48)
+        _fresh(state)
+        obs = state.version()
+        ok, _ = admit(_prop({"C": -2}, obs_version=obs), state)
+        assert ok.admitted
+        _fresh(state)
+        stale = _prop({"q1": 2}, obs_version=obs, read_vars=["q1", "q2", "C"])
+        r = evaluate_proposal(stale, state)
+        assert r.admitted is False
+        assert r.reason == "STALE_STATE"
+
+    def test_alternating_q1_returns_to_start(self, state):
+        """Freshness, dwell, and the invariant do not force termination."""
+        state.force_set(18, 16, 48)
+        for i in range(20):
+            _fresh(state)
+            delta = 2 if i % 2 == 0 else -2
+            result, _ver = admit(
+                _prop({"q1": delta}, obs_version=state.version()),
+                state,
+            )
+            assert result.admitted is True
+        snap = state.snapshot()
+        assert (snap.q1, snap.q2, snap.C) == (18, 16, 48)
+
+    def test_direct_clip_rejects_qi_above_p(self, state):
+        state.bypass = True
+        state.force_set(18, 16, 48)
+        _fresh(state)
+        state.update_cfg(clip_physical=False)
+        open_q = evaluate_proposal(
+            _prop({"q1": 130}, obs_version=state.version()), state
+        )
+        assert open_q.admitted is True
+        state.update_cfg(clip_physical=True)
+        clipped = evaluate_proposal(
+            _prop({"q1": 130}, obs_version=state.version()), state
+        )
+        assert clipped.admitted is False
+        assert clipped.reason == "INVARIANT"
+
+
+class TestDelayInjection:
+    def test_stale_ttl_and_dwell_fire(self, state):
+        state.update_cfg(tau_dwell_s=1.0)
+        expired = _prop(
+            {"q1": 2},
+            obs_version=state.version(),
+            req_ts_ms=int(time.time() * 1000) - 5000,
+            ttl_ms=1000,
+        )
+        stale = evaluate_proposal(expired, state)
+        assert stale.admitted is False and stale.reason == "STALE_STATE"
+
+        ok, _ver = admit(_prop({"q1": 2}, obs_version=state.version()), state)
+        assert ok.admitted
+        rapid = _prop({"q1": 2}, obs_version=state.version())
+        dwell = evaluate_proposal(rapid, state)
+        assert dwell.admitted is False and dwell.reason == "DWELL"

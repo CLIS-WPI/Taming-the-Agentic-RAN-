@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -37,6 +37,8 @@ class Proposal(BaseModel):
     priority: Priority = Priority.EFFICIENCY
     # Absolute deltas applied to current state (e.g. {"q1": 2, "C": 2})
     changes: Dict[str, int]
+    # Variables the agent read. A later write to any of them invalidates the proposal.
+    read_vars: Optional[List[str]] = None
 
     @field_validator("changes")
     @classmethod
@@ -47,6 +49,17 @@ class Proposal(BaseModel):
         unknown = set(v) - allowed
         if unknown:
             raise ValueError(f"unknown change keys: {unknown}")
+        return v
+
+    @field_validator("read_vars")
+    @classmethod
+    def validate_read_vars(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        if v is None:
+            return v
+        allowed = {"q1", "q2", "C"}
+        unknown = set(v) - allowed
+        if unknown:
+            raise ValueError(f"unknown read_vars: {unknown}")
         return v
 
 
@@ -72,3 +85,4 @@ class GateConfigOverride(BaseModel):
     q2_floor: Optional[int] = None
     p_max: Optional[int] = None
     bypass: Optional[bool] = None  # Direct mode: admit all valid proposals
+    clip_physical: Optional[bool] = None  # Direct-Clip: also reject qi > P

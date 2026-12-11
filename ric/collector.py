@@ -67,6 +67,8 @@ def loop() -> None:
     ensure_db()
     print(f"[ric] collecting → {TELEMETRY_DB} mode={AURA_MODE}", flush=True)
     while True:
+        # Quota version first, so a KPI is never paired with a newer write.
+        q = read_quota()
         grant = http_json(f"http://{GNB}:{MAC_PORT}/grant") or {}
         if AURA_MODE == "rf" and not grant:
             grant = read_mac_grants_file()
@@ -75,8 +77,8 @@ def loop() -> None:
         ue2 = os.environ.get("UE2_ADDR", UE2)
         m1 = http_json(f"http://{ue1}:8088/metrics") or {}
         m2 = http_json(f"http://{ue2}:8088/metrics") or {}
-        q = read_quota()
-        ts = int(time.time() * 1000)
+        sample_ts = m1.get("sample_ts_ms") or m2.get("sample_ts_ms")
+        ts = int(sample_ts) if sample_ts else int(time.time() * 1000)
         row = (
             ts,
             float(m1.get("ell1_ms") or 0.0),
