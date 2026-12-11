@@ -1,0 +1,1052 @@
+{
+  "definition": "A sign reversal is a pair of successive nonzero first differences with opposite signs. Zero steps are skipped. Counts use raw telemetry. Phases follow harness/common.py: step_up is t%180 in [30, 90); all other time in the 360 s run is steady. per_min divides by the phase duration in minutes.",
+  "regimes": {
+    "Direct": {
+      "n_reps": 5,
+      "reps": [
+        {
+          "run_id": 112,
+          "rep": 0,
+          "segments": [
+            {
+              "phase": "steady",
+              "t0_s": 0.0,
+              "t1_s": 30.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 90.0,
+              "t1_s": 180.0,
+              "q1_reversals": 1,
+              "C_reversals": 0,
+              "q1_per_min": 0.6666666666666666,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 180.0,
+              "t1_s": 210.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 270.0,
+              "t1_s": 360.0,
+              "q1_reversals": 1,
+              "C_reversals": 0,
+              "q1_per_min": 0.6666666666666666,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 30.0,
+              "t1_s": 90.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 210.0,
+              "t1_s": 270.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            }
+          ]
+        },
+        {
+          "run_id": 113,
+          "rep": 1,
+          "segments": [
+            {
+              "phase": "steady",
+              "t0_s": 0.0,
+              "t1_s": 30.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 90.0,
+              "t1_s": 180.0,
+              "q1_reversals": 1,
+              "C_reversals": 0,
+              "q1_per_min": 0.6666666666666666,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 180.0,
+              "t1_s": 210.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 270.0,
+              "t1_s": 360.0,
+              "q1_reversals": 1,
+              "C_reversals": 0,
+              "q1_per_min": 0.6666666666666666,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 30.0,
+              "t1_s": 90.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 210.0,
+              "t1_s": 270.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            }
+          ]
+        },
+        {
+          "run_id": 114,
+          "rep": 2,
+          "segments": [
+            {
+              "phase": "steady",
+              "t0_s": 0.0,
+              "t1_s": 30.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 90.0,
+              "t1_s": 180.0,
+              "q1_reversals": 2,
+              "C_reversals": 0,
+              "q1_per_min": 1.3333333333333333,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 180.0,
+              "t1_s": 210.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 270.0,
+              "t1_s": 360.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 30.0,
+              "t1_s": 90.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 210.0,
+              "t1_s": 270.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            }
+          ]
+        },
+        {
+          "run_id": 115,
+          "rep": 3,
+          "segments": [
+            {
+              "phase": "steady",
+              "t0_s": 0.0,
+              "t1_s": 30.0,
+              "q1_reversals": 1,
+              "C_reversals": 0,
+              "q1_per_min": 2.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 90.0,
+              "t1_s": 180.0,
+              "q1_reversals": 1,
+              "C_reversals": 0,
+              "q1_per_min": 0.6666666666666666,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 180.0,
+              "t1_s": 210.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 270.0,
+              "t1_s": 360.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 30.0,
+              "t1_s": 90.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 210.0,
+              "t1_s": 270.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            }
+          ]
+        },
+        {
+          "run_id": 116,
+          "rep": 4,
+          "segments": [
+            {
+              "phase": "steady",
+              "t0_s": 0.0,
+              "t1_s": 30.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 90.0,
+              "t1_s": 180.0,
+              "q1_reversals": 2,
+              "C_reversals": 0,
+              "q1_per_min": 1.3333333333333333,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 180.0,
+              "t1_s": 210.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 270.0,
+              "t1_s": 360.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 30.0,
+              "t1_s": 90.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 210.0,
+              "t1_s": 270.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            }
+          ]
+        }
+      ],
+      "steady": {
+        "q1_reversals": {
+          "n_segments": 20,
+          "mean": 0.5,
+          "sd": 0.6882472016116853
+        },
+        "C_reversals": {
+          "n_segments": 20,
+          "mean": 0.0,
+          "sd": 0.0
+        },
+        "q1_per_min": {
+          "n_segments": 20,
+          "mean": 0.39999999999999997,
+          "sd": 0.5883866334387252
+        },
+        "C_per_min": {
+          "n_segments": 20,
+          "mean": 0.0,
+          "sd": 0.0
+        }
+      },
+      "step": {
+        "q1_reversals": {
+          "n_segments": 10,
+          "mean": 0.0,
+          "sd": 0.0
+        },
+        "C_reversals": {
+          "n_segments": 10,
+          "mean": 0.0,
+          "sd": 0.0
+        },
+        "q1_per_min": {
+          "n_segments": 10,
+          "mean": 0.0,
+          "sd": 0.0
+        },
+        "C_per_min": {
+          "n_segments": 10,
+          "mean": 0.0,
+          "sd": 0.0
+        }
+      }
+    },
+    "Invariant-Only": {
+      "n_reps": 5,
+      "reps": [
+        {
+          "run_id": 117,
+          "rep": 0,
+          "segments": [
+            {
+              "phase": "steady",
+              "t0_s": 0.0,
+              "t1_s": 30.0,
+              "q1_reversals": 1,
+              "C_reversals": 0,
+              "q1_per_min": 2.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 90.0,
+              "t1_s": 180.0,
+              "q1_reversals": 1,
+              "C_reversals": 1,
+              "q1_per_min": 0.6666666666666666,
+              "C_per_min": 0.6666666666666666
+            },
+            {
+              "phase": "steady",
+              "t0_s": 180.0,
+              "t1_s": 210.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 270.0,
+              "t1_s": 360.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 30.0,
+              "t1_s": 90.0,
+              "q1_reversals": 6,
+              "C_reversals": 6,
+              "q1_per_min": 6.0,
+              "C_per_min": 6.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 210.0,
+              "t1_s": 270.0,
+              "q1_reversals": 4,
+              "C_reversals": 4,
+              "q1_per_min": 4.0,
+              "C_per_min": 4.0
+            }
+          ]
+        },
+        {
+          "run_id": 118,
+          "rep": 1,
+          "segments": [
+            {
+              "phase": "steady",
+              "t0_s": 0.0,
+              "t1_s": 30.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 90.0,
+              "t1_s": 180.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 180.0,
+              "t1_s": 210.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 270.0,
+              "t1_s": 360.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 30.0,
+              "t1_s": 90.0,
+              "q1_reversals": 2,
+              "C_reversals": 2,
+              "q1_per_min": 2.0,
+              "C_per_min": 2.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 210.0,
+              "t1_s": 270.0,
+              "q1_reversals": 5,
+              "C_reversals": 5,
+              "q1_per_min": 5.0,
+              "C_per_min": 5.0
+            }
+          ]
+        },
+        {
+          "run_id": 119,
+          "rep": 2,
+          "segments": [
+            {
+              "phase": "steady",
+              "t0_s": 0.0,
+              "t1_s": 30.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 90.0,
+              "t1_s": 180.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 180.0,
+              "t1_s": 210.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 270.0,
+              "t1_s": 360.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 30.0,
+              "t1_s": 90.0,
+              "q1_reversals": 2,
+              "C_reversals": 2,
+              "q1_per_min": 2.0,
+              "C_per_min": 2.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 210.0,
+              "t1_s": 270.0,
+              "q1_reversals": 5,
+              "C_reversals": 5,
+              "q1_per_min": 5.0,
+              "C_per_min": 5.0
+            }
+          ]
+        },
+        {
+          "run_id": 120,
+          "rep": 3,
+          "segments": [
+            {
+              "phase": "steady",
+              "t0_s": 0.0,
+              "t1_s": 30.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 90.0,
+              "t1_s": 180.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 180.0,
+              "t1_s": 210.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 270.0,
+              "t1_s": 360.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 30.0,
+              "t1_s": 90.0,
+              "q1_reversals": 2,
+              "C_reversals": 2,
+              "q1_per_min": 2.0,
+              "C_per_min": 2.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 210.0,
+              "t1_s": 270.0,
+              "q1_reversals": 4,
+              "C_reversals": 4,
+              "q1_per_min": 4.0,
+              "C_per_min": 4.0
+            }
+          ]
+        },
+        {
+          "run_id": 121,
+          "rep": 4,
+          "segments": [
+            {
+              "phase": "steady",
+              "t0_s": 0.0,
+              "t1_s": 30.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 90.0,
+              "t1_s": 180.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 180.0,
+              "t1_s": 210.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 270.0,
+              "t1_s": 360.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 30.0,
+              "t1_s": 90.0,
+              "q1_reversals": 2,
+              "C_reversals": 2,
+              "q1_per_min": 2.0,
+              "C_per_min": 2.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 210.0,
+              "t1_s": 270.0,
+              "q1_reversals": 1,
+              "C_reversals": 1,
+              "q1_per_min": 1.0,
+              "C_per_min": 1.0
+            }
+          ]
+        }
+      ],
+      "steady": {
+        "q1_reversals": {
+          "n_segments": 20,
+          "mean": 0.1,
+          "sd": 0.30779350562554625
+        },
+        "C_reversals": {
+          "n_segments": 20,
+          "mean": 0.05,
+          "sd": 0.22360679774997894
+        },
+        "q1_per_min": {
+          "n_segments": 20,
+          "mean": 0.13333333333333333,
+          "sd": 0.4639015826256396
+        },
+        "C_per_min": {
+          "n_segments": 20,
+          "mean": 0.03333333333333333,
+          "sd": 0.14907119849998599
+        }
+      },
+      "step": {
+        "q1_reversals": {
+          "n_segments": 10,
+          "mean": 3.3,
+          "sd": 1.7029386365926402
+        },
+        "C_reversals": {
+          "n_segments": 10,
+          "mean": 3.3,
+          "sd": 1.7029386365926402
+        },
+        "q1_per_min": {
+          "n_segments": 10,
+          "mean": 3.3,
+          "sd": 1.7029386365926402
+        },
+        "C_per_min": {
+          "n_segments": 10,
+          "mean": 3.3,
+          "sd": 1.7029386365926402
+        }
+      }
+    },
+    "AURA-Full": {
+      "n_reps": 5,
+      "reps": [
+        {
+          "run_id": 122,
+          "rep": 0,
+          "segments": [
+            {
+              "phase": "steady",
+              "t0_s": 0.0,
+              "t1_s": 30.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 90.0,
+              "t1_s": 180.0,
+              "q1_reversals": 1,
+              "C_reversals": 0,
+              "q1_per_min": 0.6666666666666666,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 180.0,
+              "t1_s": 210.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 270.0,
+              "t1_s": 360.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 30.0,
+              "t1_s": 90.0,
+              "q1_reversals": 3,
+              "C_reversals": 3,
+              "q1_per_min": 3.0,
+              "C_per_min": 3.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 210.0,
+              "t1_s": 270.0,
+              "q1_reversals": 2,
+              "C_reversals": 2,
+              "q1_per_min": 2.0,
+              "C_per_min": 2.0
+            }
+          ]
+        },
+        {
+          "run_id": 123,
+          "rep": 1,
+          "segments": [
+            {
+              "phase": "steady",
+              "t0_s": 0.0,
+              "t1_s": 30.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 90.0,
+              "t1_s": 180.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 180.0,
+              "t1_s": 210.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 270.0,
+              "t1_s": 360.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 30.0,
+              "t1_s": 90.0,
+              "q1_reversals": 4,
+              "C_reversals": 4,
+              "q1_per_min": 4.0,
+              "C_per_min": 4.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 210.0,
+              "t1_s": 270.0,
+              "q1_reversals": 4,
+              "C_reversals": 4,
+              "q1_per_min": 4.0,
+              "C_per_min": 4.0
+            }
+          ]
+        },
+        {
+          "run_id": 124,
+          "rep": 2,
+          "segments": [
+            {
+              "phase": "steady",
+              "t0_s": 0.0,
+              "t1_s": 30.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 90.0,
+              "t1_s": 180.0,
+              "q1_reversals": 1,
+              "C_reversals": 1,
+              "q1_per_min": 0.6666666666666666,
+              "C_per_min": 0.6666666666666666
+            },
+            {
+              "phase": "steady",
+              "t0_s": 180.0,
+              "t1_s": 210.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 270.0,
+              "t1_s": 360.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 30.0,
+              "t1_s": 90.0,
+              "q1_reversals": 2,
+              "C_reversals": 1,
+              "q1_per_min": 2.0,
+              "C_per_min": 1.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 210.0,
+              "t1_s": 270.0,
+              "q1_reversals": 1,
+              "C_reversals": 1,
+              "q1_per_min": 1.0,
+              "C_per_min": 1.0
+            }
+          ]
+        },
+        {
+          "run_id": 125,
+          "rep": 3,
+          "segments": [
+            {
+              "phase": "steady",
+              "t0_s": 0.0,
+              "t1_s": 30.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 90.0,
+              "t1_s": 180.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 180.0,
+              "t1_s": 210.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 270.0,
+              "t1_s": 360.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 30.0,
+              "t1_s": 90.0,
+              "q1_reversals": 2,
+              "C_reversals": 2,
+              "q1_per_min": 2.0,
+              "C_per_min": 2.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 210.0,
+              "t1_s": 270.0,
+              "q1_reversals": 2,
+              "C_reversals": 2,
+              "q1_per_min": 2.0,
+              "C_per_min": 2.0
+            }
+          ]
+        },
+        {
+          "run_id": 126,
+          "rep": 4,
+          "segments": [
+            {
+              "phase": "steady",
+              "t0_s": 0.0,
+              "t1_s": 30.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 90.0,
+              "t1_s": 180.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 180.0,
+              "t1_s": 210.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "steady",
+              "t0_s": 270.0,
+              "t1_s": 360.0,
+              "q1_reversals": 0,
+              "C_reversals": 0,
+              "q1_per_min": 0.0,
+              "C_per_min": 0.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 30.0,
+              "t1_s": 90.0,
+              "q1_reversals": 1,
+              "C_reversals": 1,
+              "q1_per_min": 1.0,
+              "C_per_min": 1.0
+            },
+            {
+              "phase": "step",
+              "t0_s": 210.0,
+              "t1_s": 270.0,
+              "q1_reversals": 2,
+              "C_reversals": 2,
+              "q1_per_min": 2.0,
+              "C_per_min": 2.0
+            }
+          ]
+        }
+      ],
+      "steady": {
+        "q1_reversals": {
+          "n_segments": 20,
+          "mean": 0.1,
+          "sd": 0.30779350562554625
+        },
+        "C_reversals": {
+          "n_segments": 20,
+          "mean": 0.05,
+          "sd": 0.22360679774997894
+        },
+        "q1_per_min": {
+          "n_segments": 20,
+          "mean": 0.06666666666666667,
+          "sd": 0.20519567041703082
+        },
+        "C_per_min": {
+          "n_segments": 20,
+          "mean": 0.03333333333333333,
+          "sd": 0.14907119849998599
+        }
+      },
+      "step": {
+        "q1_reversals": {
+          "n_segments": 10,
+          "mean": 2.3,
+          "sd": 1.0593499054713802
+        },
+        "C_reversals": {
+          "n_segments": 10,
+          "mean": 2.2,
+          "sd": 1.1352924243950933
+        },
+        "q1_per_min": {
+          "n_segments": 10,
+          "mean": 2.3,
+          "sd": 1.0593499054713802
+        },
+        "C_per_min": {
+          "n_segments": 10,
+          "mean": 2.2,
+          "sd": 1.1352924243950933
+        }
+      }
+    }
+  }
+}

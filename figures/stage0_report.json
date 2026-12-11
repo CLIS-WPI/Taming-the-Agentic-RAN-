@@ -1,0 +1,72 @@
+{
+  "echo": {
+    "ok": true,
+    "core_ue1": {
+      "ok": true,
+      "target": "10.28.0.21",
+      "detail": "{\"ok\": true, \"echo\": true, \"ue_id\": 1, \"role\": \"latency\", \"ell1_ms\": 6.424999999999999, \"r2_mbps\": null, \"rx_mbps\": 5.21621748236138, \"ts_ms\": 1796951349575}"
+    },
+    "core_ue2": {
+      "ok": true,
+      "target": "10.28.0.22",
+      "detail": "{\"ok\": true, \"echo\": true, \"ue_id\": 2, \"role\": \"throughput\", \"ell1_ms\": null, \"r2_mbps\": 11.0, \"rx_mbps\": 9.832584405273584, \"ts_ms\": 1796951349576}"
+    },
+    "ue1": {
+      "ok": true,
+      "echo": true,
+      "ue_id": 1,
+      "role": "latency",
+      "ell1_ms": 6.429999999999998,
+      "r2_mbps": null,
+      "rx_mbps": 5.21621748236138,
+      "ts_ms": 1796951349577
+    },
+    "ue2": {
+      "ok": true,
+      "echo": true,
+      "ue_id": 2,
+      "role": "throughput",
+      "ell1_ms": null,
+      "r2_mbps": 11.0,
+      "rx_mbps": 9.832584405273584,
+      "ts_ms": 1796951349578
+    }
+  },
+  "sweep": {
+    "ok": true,
+    "monotonic": true,
+    "ratio": 3.3187136857384227,
+    "rows": [
+      {
+        "q1": 13,
+        "u1": 9.379,
+        "q1_eff": 13,
+        "rx_mbps": 10.981246632356658
+      },
+      {
+        "q1": 25,
+        "u1": 24.55,
+        "q1_eff": 25,
+        "rx_mbps": 26.454510190054975
+      },
+      {
+        "q1": 38,
+        "u1": 33.497,
+        "q1_eff": 38,
+        "rx_mbps": 36.44361348527101
+      }
+    ],
+    "mode": "rf",
+    "min_ratio_required": 2.0
+  },
+  "calibration": {
+    "L_max_ms": 6.455,
+    "percentile": 85.0,
+    "steady_viol": 0.1476510067114094,
+    "step_viol": 0.9966442953020134,
+    "steady_n": 298,
+    "step_n": 298,
+    "ok": true
+  },
+  "mode": "rf"
+}
