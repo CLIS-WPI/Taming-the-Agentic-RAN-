@@ -77,12 +77,19 @@ def loop() -> None:
         ue2 = os.environ.get("UE2_ADDR", UE2)
         m1 = http_json(f"http://{ue1}:8088/metrics") or {}
         m2 = http_json(f"http://{ue2}:8088/metrics") or {}
-        sample_ts = m1.get("sample_ts_ms") or m2.get("sample_ts_ms")
-        ts = int(sample_ts) if sample_ts else int(time.time() * 1000)
+        # TTL and the row timestamp cover the oldest sample either UE used.
+        starts = [
+            m1.get("ell_window_start_ms") or m1.get("sample_ts_ms"),
+            m2.get("r2_window_start_ms") or m2.get("sample_ts_ms"),
+        ]
+        starts = [int(s) for s in starts if s]
+        ts = min(starts) if starts else int(time.time() * 1000)
+        ell = m1.get("ell1_ms")
+        r2 = m2.get("r2_mbps")
         row = (
             ts,
-            float(m1.get("ell1_ms") or 0.0),
-            float(m2.get("r2_mbps") or 0.0),
+            None if ell is None else float(ell),
+            None if r2 is None else float(r2),
             int(q.get("q1", grant.get("q1", 20))),
             int(q.get("q2", grant.get("q2", 20))),
             int(q.get("C", grant.get("C", 40))),

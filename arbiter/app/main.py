@@ -40,6 +40,7 @@ def propose(proposal: Proposal) -> AdmissionDecision:
             current_state=state.to_public(),
             post_state=result.post_state.as_dict() if result.post_state else None,
             arbiter_ms=arbiter_ms,
+            proposal_age_ms=result.proposal_age_ms,
         )
     return AdmissionDecision(
         admitted=False,
@@ -47,6 +48,7 @@ def propose(proposal: Proposal) -> AdmissionDecision:
         current_state=state.to_public(),
         post_state=result.post_state.as_dict() if result.post_state else None,
         arbiter_ms=arbiter_ms,
+        proposal_age_ms=result.proposal_age_ms,
     )
 
 

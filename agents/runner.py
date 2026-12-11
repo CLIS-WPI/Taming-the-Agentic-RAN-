@@ -54,10 +54,14 @@ def ensure_results_schema(db: str) -> None:
             enforcement_ms REAL,
             arbiter_ms REAL,
             llm_inference_ms REAL,
-            bandit_reward REAL
+            bandit_reward REAL,
+            proposal_age_ms INTEGER
         )
         """
     )
+    cols = [r[1] for r in con.execute("PRAGMA table_info(decisions)")]
+    if "proposal_age_ms" not in cols:
+        con.execute("ALTER TABLE decisions ADD COLUMN proposal_age_ms INTEGER")
     con.commit()
     con.close()
 
@@ -70,8 +74,9 @@ def log_decision(db: str, regime: str, tel, meta: dict) -> None:
         INSERT INTO decisions (
             ts_ms, regime, agent_id, obs_version, ell1_ms, r2_mbps,
             q1, q2, C, U, changes, admitted, reason,
-            enforcement_ms, arbiter_ms, llm_inference_ms, bandit_reward
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            enforcement_ms, arbiter_ms, llm_inference_ms, bandit_reward,
+            proposal_age_ms
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """,
         (
             int(time.time() * 1000),
@@ -91,6 +96,7 @@ def log_decision(db: str, regime: str, tel, meta: dict) -> None:
             resp.get("arbiter_ms"),
             meta.get("llm_inference_ms"),
             meta.get("bandit_reward"),
+            resp.get("proposal_age_ms"),
         ),
     )
     con.commit()

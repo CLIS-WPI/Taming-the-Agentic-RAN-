@@ -97,14 +97,10 @@ A rejection returns the violated gate and $(x, v)$. These gates do not imply tha
 % =====================================================================
 \section{Instability Analysis and Convergence}\label{sec:theory}
 % =====================================================================
-Define the best-response maps $B_{\mathrm{sl}}(C) = \min\{q_1 : \ell_1(q_1; C) \le L_{\max}\}$ and $B_{\mathrm{en}}(q_1) = \max\{C : U(q_1, C) \ge U_{\mathrm{tgt}}\}$. In the coupled operating region, tightening $C$ forces a larger $q_1$ ($B'_{\mathrm{sl}} < 0$), while reserving headroom via larger $q_1$ lowers cap utilization and drives $C$ down ($B'_{\mathrm{en}} < 0$). Let $g = |B'_{\mathrm{sl}} \cdot B'_{\mathrm{en}}|$ be the round-trip loop gain near the binding point $x^*$.
-
-\begin{proposition}[Overshoot of a memoryless fixed step]\label{prop:cycle}
-If a memoryless agent repeats a constant step $\delta$ until its own write is visible, and the telemetry delay satisfies $\tau_{\mathrm{loop}} \ge T_a$, then that write overshoots the value observed at decision time by at least $\delta \lceil \tau_{\mathrm{loop}}/T_a \rceil$, until a floor or $C\le P$ binds. A finite lattice does not by itself imply a non-constant limit cycle once agents keep memory, learn, or randomize. The LLM and bandit traces below are empirical, not an instance of this bound.
-\end{proposition}
+A delayed observation can make an agent repeat a step the plant has already applied. How far that step runs depends on the agent's memory and on which gates are open. It is not, by itself, a multiple of the loop delay, and it is not an overshoot relative to a target. The traces in Section~\ref{sec:eval} measure that effect. They are not a termination proof.
 
 \begin{proposition}[Serialized invariant preservation]\label{prop:conv}
-If the snapshot, the four gates, and the commit share one lock, every admitted state satisfies $q_1+q_2 \le C$, $C \le P$, and $q_i \ge q_i^{\mathrm{floor}}$. Two proposals that both read the same snapshot cannot both commit. The gates do not force the SLA indicators or $C$ to move monotonically, and an alternating admissible step can return to the start state.
+If the initial state is feasible, the invariant gate is on, and the snapshot, the gates, and the commit share one lock, every admitted state satisfies $q_1+q_2 \le C$, $C \le P$, and $q_i \ge q_i^{\mathrm{floor}}$. A proposal is rejected when an earlier commit has modified any variable in its declared read set or write set since the version it observed. Disjoint read and write sets may both commit, in order. The gates do not force the SLA indicators or $C$ to move monotonically.
 \end{proposition}
 
 % =====================================================================
@@ -115,7 +111,7 @@ If the snapshot, the four gates, and the commit share one lock, every admitted s
     \item \textbf{Core Network:} Open5GS v2.7.5 (AMF/SMF/UPF) pre-provisioned with two static-IP slices: UE$_1$ (\texttt{10.45.0.2}, SST=1, SD=010203) and UE$_2$ (\texttt{10.45.0.3}, SST=1, SD=010204). A startup healthcheck verifies bidirectional UPF$\leftrightarrow$UE routing with zero packet loss.
     \item \textbf{RAN \& Dual ZMQ UEs:} OCUDU gNB configured for Band~3 FDD, 10\,MHz ($P=52$ PRBs at 15\,kHz SCS, 11.52\,MHz sample rate), pinned to cores 0--7. Two real \texttt{srsUE} instances (pinned to cores 8--11 and 12--15) attach simultaneously via a lightweight GNU Radio ZMQ multi-UE broker without RF overflow.
     \item \textbf{MAC Quota Hook:} A C++ \texttt{aura\_quota\_bridge} reloads \texttt{/dev/shm/aura\_quota.json} at most every 20\,ms and caps the scheduler's candidate PRB count. Until \texttt{store\_grant} is instrumented, $u_i$ is that candidate opportunity, not a committed grant. The API round trip is not the enforcement latency. \emph{Implementation finding:} OCUDU slice indices map \texttt{0=SRB}, \texttt{1=DEFAULT\_DRB}, and \texttt{2+=NSSAI}. Mapping \texttt{slice\_idx==0} to $q_1$ caps both data UEs under $q_2$. The mapping \texttt{2$\to q_1$, $\ge$3$\to q_2$} is what the goodput sweep exercises.
-    \item \textbf{Agents \& Telemetry:} \sys{} (FastAPI) logs all events to a unified SQLite timeline keyed by the shared host clock. UE$_1$ runs a UDP OWD probe over \texttt{tun\_srsue}; UE$_2$ measures receiver-side UDP throughput. The LLM agent connects to an existing GPU-accelerated Ollama container (\texttt{nemotron-3-nano:4b}, \texttt{temperature=0.1}, \texttt{keep\_alive=-1}, JSON schema enforcement).
+    \item \textbf{Agents \& Telemetry:} \sys{} (FastAPI) logs all events to a unified SQLite timeline keyed by the shared host clock. The core stamps that clock into a UDP packet addressed to UE$_1$'s PDU IP. UE$_1$ binds the receive socket to \texttt{tun\_srsue} with \texttt{SO\_BINDTODEVICE} and records arrival time minus the stamp, so the sample exists only after the packet has crossed UPF, gNB, and the UE. A missing packet is a missing sample: the RF probe has no delay model and no numeric fallback. The average covers 1\,s. Its timestamp is the start of that window, and the 2\,s TTL is measured from there, so one control step and one inference still fit. That timestamp bounds the age of the average. It does not show that every packet in the window was served under one applied MAC quota. UE$_2$ reports receiver-side UDP goodput on the same path. The LLM agent connects to an existing GPU-accelerated Ollama container (\texttt{nemotron-3-nano:4b}, \texttt{temperature=0.1}, \texttt{keep\_alive=-1}, JSON schema enforcement).
 \end{itemize}
 
 \begin{figure}[t]
@@ -135,7 +131,7 @@ Before agent experiments, Stage~0 enforces two mandatory RF gates over live \tex
     \item \textbf{Single-UE Goodput Sweep:} Under saturating downlink UDP to UE$_1$, sweeping $q_1 \in \{13, 25, 38\}$ scales receiver goodput monotonically from \textbf{10.98\,Mbps} ($u_1=9.38$ candidate PRBs) to \textbf{26.46\,Mbps} ($u_1=24.55$) and \textbf{36.44\,Mbps} ($u_1=33.50$), a \textbf{$3.32\times$} increase. Goodput shows the cap moves traffic; it is not a per-slot grant audit.
     \item \textbf{Concurrent 2-UE Directionality:} With both UEs attached simultaneously, equal quotas ($25{:}25$) yield $6.3/11.1$\,Mbps ($u_1{=}18.1, u_2{=}16.4$), while an asymmetric split ($13{:}38$) shifts throughput directionally to $4.0/15.2$\,Mbps ($u_1{=}9.4, u_2{=}27.5$, a $3.8\times$ ratio).
 \end{itemize}
-We configure a 10\,MHz traffic script of two 180\,s cycles (360\,s total). Each cycle is a 30\,s steady load (UE$_1$ at $5.5$\,Mbps, UE$_2$ at $11$\,Mbps), a 60\,s step-up (UE$_1$ at $13$\,Mbps, UE$_2$ held at $11$\,Mbps), then a 90\,s return to that steady load. Initial state is $(q_1, q_2, C) = (18, 16, 48)$. The executed loop is $T_a=1$\,s with $\tau_d=1$\,s, $\epsilon=1.5$\,PRB, control cap $P=51$, $R_{\min}=9.0$\,Mbps, and locked $L_{\max}=9.5$\,ms.
+We configure a 10\,MHz traffic script of two 180\,s cycles (360\,s total). Each cycle is a 30\,s steady load (UE$_1$ at $5.5$\,Mbps, UE$_2$ at $11$\,Mbps), a 60\,s step-up (UE$_1$ at $13$\,Mbps, UE$_2$ held at $11$\,Mbps), then a 90\,s return to that steady load. Initial state is $(q_1, q_2, C) = (18, 16, 48)$. The executed loop is $T_a=1$\,s with $\tau_d=1$\,s, $\epsilon=1.5$\,PRB, control cap $P=51$, $R_{\min}=9.0$\,Mbps, and locked $L_{\max}=9.5$\,ms. The latency columns in Tables~\ref{tab:stage1} and~\ref{tab:stage2}, and Figs.~\ref{fig:sla} and~\ref{fig:traj}, were produced by a host-local model, not by the path probe above, and are withdrawn. Cap and throughput columns from that run are not a substitute for a rerun on the probe that is now in the tree.
 
 \subsection{Stage 1: Core Matrix and Ablation (Rule-Based)}
 Table~\ref{tab:stage1} compares six regimes over 5 repetitions each (mean $\pm\sigma$ across runs): \textsc{Static}, \textsc{Single-SL} (only \Asl{}), \textsc{Single-EN} (only \Aen{}), \textsc{Direct}, \textsc{Invariant-Only} (ablation with only Gate~4 enabled), and \textsc{\sys{}-Full} (all 4 gates + composite proposals).
@@ -203,10 +199,10 @@ Under \textsc{Direct-LLM}, lowering the cap by $32.8\%$ coincides with $91.0{\pm
 \end{figure}
 
 \subsection{Stage 3: Control-Loop Latency and Arbiter Scalability}
-On the H100 GPU, Ollama structured-JSON inference averages $481$--$485$\,ms ($p_{95}=507$--$527$\,ms), inside the $T_a=1$\,s loop. The quota file is re-read by the MAC hook at most every 20\,ms; that cadence is not an enforcement latency below 10\,ms. Stage~3 stress-tests admission with $N \in \{10, 50, 100, 500, 1000\}$ concurrent clients after the commit lock (Table~\ref{tab:scale}, Fig.~\ref{fig:scale}): median latency grows from $7.50$\,ms at $N{=}10$ to $114.29$\,ms at $N{=}1000$, and the tail from $p_{95}{=}9.00$ / $p_{99}{=}9.25$\,ms to $p_{95}{=}253.57$ / $p_{99}{=}337.68$\,ms. A separate burst of 16 $q_1{+}{=}2$ and 16 $q_2{+}{=}2$ proposals, all admitted, finishes at $(50,48,48)$ from $(18,16,48)$: every accepted write is present.
+The quota file is re-read by the MAC hook at most every 20\,ms; that cadence is not an enforcement latency below 10\,ms. Stage~3 uses $N$ in-flight clients, one thread each (Table~\ref{tab:scale}, Fig.~\ref{fig:scale}). Freshness and dwell are off, so a commit does not relabel the rest of the burst as stale, and the invariant gate stays on. $\epsilon=1.5$, so $|\Delta C|=2$ can commit and $|\Delta C|=1$ is a deadband reject. $P$ is widened only for this burst, then the RF configuration is restored; otherwise the cap would turn the accept sample into a few commits. Every accept-class request committed: $n{=}3N$ at each row of Table~\ref{tab:scale} (three bursts). Median accept latency grows from $16.03$\,ms at $N{=}10$ to $98.12$\,ms at $N{=}1000$ ($p_{95}$ from $24.23$ to $243.31$\,ms). Those commits happened with freshness off and $P$ widened, so the row is the cost of a successful commit, not the production cap accepting $N$ concurrent writes. Deadband medians run from $13.10$ to $104.28$\,ms. A separate burst of 16 $q_1{+}{=}2$ and 16 $q_2{+}{=}2$ proposals, with the policy gates bypassed, admits every write and finishes at $(50,48,48)$. That checks serialization. It does not check the invariant: $50+48>48$.
 
 \begin{table}[t]
-\caption{Stage 3 Arbiter Admission Latency Microbenchmark (ms).}
+\caption{Stage 3 admission latency (ms). $N$ is in-flight requests. Accept is $|\Delta C|{=}2$; deadband is $|\Delta C|{=}1$ at $\epsilon{=}1.5$.}
 \label{tab:scale}
 \centering
 \scriptsize
@@ -214,11 +210,13 @@ On the H100 GPU, Ollama structured-JSON inference averages $481$--$485$\,ms ($p_
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{lccccc}
 \toprule
-Concurrent Agents ($N$) & 10 & 50 & 100 & 500 & 1000 \\
+In-flight requests ($N$) & 10 & 50 & 100 & 500 & 1000 \\
 \midrule
-p50 latency (ms) & 7.50 & 13.26 & 25.75 & 107.11 & 114.29 \\
-p95 latency (ms) & 9.00 & 20.27 & 43.65 & 223.34 & 253.57 \\
-p99 latency (ms) & 9.25 & 24.49 & 52.94 & 259.52 & 337.68 \\
+Accept $n$ & 30 & 150 & 300 & 1500 & 3000 \\
+Accept $p_{50}$ & 16.03 & 26.86 & 33.87 & 70.28 & 98.12 \\
+Accept $p_{95}$ & 24.23 & 48.29 & 66.40 & 169.33 & 243.31 \\
+Deadband $p_{50}$ & 13.10 & 28.06 & 32.98 & 77.21 & 104.28 \\
+Deadband $p_{95}$ & 21.10 & 52.40 & 68.27 & 173.89 & 241.83 \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -226,16 +224,18 @@ p99 latency (ms) & 9.25 & 24.49 & 52.94 & 259.52 & 337.68 \\
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/fig_scalability.pdf}
-\caption{Stage~3 admission latency versus concurrent agents (log-scaled $N$). Markers distinguish $p_{50}$, $p_{95}$, and $p_{99}$; each point pools the bursts in Table~\ref{tab:scale}.}
+\caption{Stage~3 admission latency versus in-flight requests (log-scaled $N$). Accept is $|\Delta C|{=}2$; deadband is $|\Delta C|{=}1$.}
 \label{fig:scale}
 \end{figure}
 
 % =====================================================================
 \section{Discussion and Conclusion}\label{sec:conclusion}
 % =====================================================================
-\textbf{Scope.} The stack is a single cell over a ZMQ virtual IQ link. It keeps host-clock OWD and a real 5G SA MAC, and it does not include over-the-air fading. Multi-cell OTA and a committed-grant counter are the next measurements.
+\textbf{Scope.} The stack is a single cell over a ZMQ virtual IQ link. The delay sample is host-clock one-way delay of a packet that crossed UPF, gNB, and the UE. It does not include over-the-air fading. Multi-cell OTA and a committed-grant counter are the next measurements.
 
-\textbf{Conclusion.} On this stack, uncoordinated agents produce throughput SLA violations of $65.2$--$72.1\%$ and surge latency violations of $89.0$--$91.0\%$. \sys{} admits only serialized commits that keep the resource constraints, and on the reported runs it brings those throughput violations to $0.0$--$0.2\%$, surge latency violations to $26.5$--$33.0\%$, and the allocated cap $9.5$--$14.8\%$ below static allocation. The testbed, MAC hook, and harness are at \url{https://github.com/CLIS-WPI/Taming-the-Agentic-RAN-}.
+\textbf{Conclusion.} Every admitted commit is serialized and keeps the resource constraints when the invariant gate is on and the initial state is feasible. The latency and SLA percentages previously printed for Tables~\ref{tab:stage1} and~\ref{tab:stage2} came from a host-local delay model and are withdrawn. Crossing $L_{\max}=9.5$\,ms is not, by itself, evidence of an agent conflict: the idle path already sits near that value. The testbed, MAC hook, and harness are at \url{https://github.com/CLIS-WPI/Taming-the-Agentic-RAN-}.
+
+\textbf{LLM boundary.} \Asl{}'s model call uses the Ollama tag \texttt{nemotron-3-nano:4b} (id \texttt{6cc467f05439}; architecture \texttt{nemotron\_h}, 4.0B parameters, quantization Q4\_K\_M). The request sets temperature $0.1$, \texttt{num\_predict}$\,{=}\,128$, and \texttt{keep\_alive}$\,{=}\,{-}1$, overriding the image defaults, and passes a JSON schema as \texttt{format}. The system prompt only asks for $\pm 2$ steps, for raising $C$ only after an invariant rejection, and for a schema-shaped object. The user message supplies the telemetry the model actually sees: $\ell_1$, $r_2$, $(q_1,q_2,C)$, $U$, the observed version, slack, $L_{\max}$, $R_{\min}$, $P$, the composite-mode and invariant-feedback flags, and the last three arbiter messages. The schema allows \texttt{noop}, integer deltas on $q_1,q_2,C$, and a rationale the code never reads. What leaves the model is not what is proposed. Code drops a positive $C$ delta unless an invariant rejection is already in the feedback, and on this RF profile rewrites every $|\Delta|{=}1$ to $\pm 2$. If the model returns \texttt{noop}, or the guards leave no delta, and both SLAs hold with $\ell_1<0.8L_{\max}$, code substitutes a decay toward $(18,16)$ and does not raise $C$. If the HTTP call or the JSON parse fails, the model contributes nothing: code emits $q_1{+}{=}2$ when $\ell_1>L_{\max}$, or $q_2{+}{=}2$ when $r_2<R_{\min}$, and adds $C{+}{=}2$ only when composite mode is on, an invariant rejection was seen, and $q_1+q_2\ge C$. Freshness, deadband, dwell, and the invariant still apply to that object. Inference time is the wall clock of this \texttt{/api/chat} call. It will be taken from Stage~2 of the path-probe rerun; figures from the earlier campaign are not reused.
 
 % =====================================================================
 \begin{thebibliography}{99}\itemsep 1.5pt

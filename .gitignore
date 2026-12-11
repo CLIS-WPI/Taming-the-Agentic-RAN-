@@ -5,6 +5,7 @@ __pycache__/
 venv/
 results/*.sqlite
 results/*.json
+results/*.jsonl
 results/*.csv
 results/calibrated.env
 *.log

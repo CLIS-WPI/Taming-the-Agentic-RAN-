@@ -26,6 +26,10 @@ class RegimeSummary:
     amp_q1_c2: float
     amp_C_c2: float
     rejections: Dict[str, int]
+    n_ell: int = 0
+    n_ell_missing: int = 0
+    n_r2: int = 0
+    n_r2_missing: int = 0
 
 
 def amplitude(xs: List[float]) -> float:
@@ -74,25 +78,24 @@ def summarize_regime(
 
     Cs = [r[5] for r in tel_rows]
     q1s = [r[3] for r in tel_rows]
-    ell = [r[1] for r in tel_rows]
-    r2 = [r[2] for r in tel_rows]
+    # A missing probe sample is neither a violation nor a pass.
+    ell_rows = [r for r in tel_rows if r[1] is not None]
+    r2_rows = [r for r in tel_rows if r[2] is not None]
+    ell = [r[1] for r in ell_rows]
+    r2 = [r[2] for r in r2_rows]
     mean_C = float(np.mean(Cs))
     savings = 100.0 * (static_mean_C - mean_C) / max(static_mean_C, 1e-9)
 
     lat_v = [1.0 if e > L_max else 0.0 for e in ell]
     thr_v = [1.0 if x < R_min else 0.0 for x in r2]
 
-    # step_up windows relative to t0
-    step_mask = []
-    if step_up_ranges:
-        for r in tel_rows:
-            ts = r[0]
-            in_step = any(a <= ts < b for a, b in step_up_ranges)
-            step_mask.append(in_step)
-    else:
-        step_mask = [False] * len(tel_rows)
-
-    lat_step = [lat_v[i] for i, m in enumerate(step_mask) if m] or [0.0]
+    lat_step = []
+    for r in ell_rows:
+        ts = r[0]
+        if step_up_ranges and any(a <= ts < b for a, b in step_up_ranges):
+            lat_step.append(1.0 if r[1] > L_max else 0.0)
+    if not lat_step:
+        lat_step = [0.0]
 
     # Settled t>=40s, cycle2 t>=210s
     settled_q1, settled_C, c2_q1, c2_C = [], [], [], []
@@ -112,16 +115,24 @@ def summarize_regime(
         if not admitted and reason in rej:
             rej[reason] += 1
 
+    def _mean_std(xs: List[float]) -> Tuple[float, float]:
+        if not xs:
+            return 0.0, 0.0
+        return float(np.mean(xs)), float(np.std(xs))
+
+    lat_m, lat_s = _mean_std(lat_v)
+    step_m, step_s = _mean_std(lat_step)
+    thr_m, thr_s = _mean_std(thr_v)
     return RegimeSummary(
         regime=regime,
         mean_C=mean_C,
         prb_savings_pct=savings,
-        lat_viol_all=float(np.mean(lat_v)),
-        lat_viol_all_std=float(np.std(lat_v)),
-        lat_viol_step=float(np.mean(lat_step)),
-        lat_viol_step_std=float(np.std(lat_step)),
-        thr_viol=float(np.mean(thr_v)),
-        thr_viol_std=float(np.std(thr_v)),
+        lat_viol_all=lat_m,
+        lat_viol_all_std=lat_s,
+        lat_viol_step=step_m,
+        lat_viol_step_std=step_s,
+        thr_viol=thr_m,
+        thr_viol_std=thr_s,
         amp_q1_full=amplitude(q1s),
         amp_C_full=amplitude(Cs),
         amp_q1_settled=amplitude(settled_q1),
@@ -129,6 +140,10 @@ def summarize_regime(
         amp_q1_c2=amplitude(c2_q1),
         amp_C_c2=amplitude(c2_C),
         rejections=rej,
+        n_ell=len(ell_rows),
+        n_ell_missing=len(tel_rows) - len(ell_rows),
+        n_r2=len(r2_rows),
+        n_r2_missing=len(tel_rows) - len(r2_rows),
     )
 
 

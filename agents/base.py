@@ -119,7 +119,8 @@ def read_latest_telemetry(db_path: str = TELEMETRY_DB) -> Optional[Telemetry]:
         return None
     finally:
         con.close()
-    if not row:
+    if not row or row[1] is None or row[2] is None:
+        # A missing KPI is not a fresh zero. The agent waits for a real window.
         return None
     return Telemetry(*row)
 

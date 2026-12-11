@@ -304,26 +304,41 @@ def plot_bars(stats: dict, path: Path) -> None:
         plt.close(fig)
 
 
+def _lat(row: dict, bucket: str, key: str) -> float:
+    if isinstance(row.get(bucket), dict):
+        return float(row[bucket][key])
+    return float(row[key])
+
+
 def plot_scale(rows: list, path: Path) -> None:
     n = np.array([r["N"] for r in rows], dtype=float)
+    series = (
+        ("accepted", "p50", "o", "-", "#0072B2", "accept p50"),
+        ("accepted", "p95", "s", "--", "#D55E00", "accept p95"),
+        ("deadband", "p50", "^", ":", "#009E73", "deadband p50"),
+    )
+    # Older pooled rows have no accept/reject split.
+    if not isinstance(rows[0].get("accepted"), dict):
+        series = (
+            ("p50", "p50", "o", "-", "#0072B2", "p50"),
+            ("p95", "p95", "s", "--", "#D55E00", "p95"),
+            ("p99", "p99", "^", ":", "#000000", "p99"),
+        )
     with style_context("default", palette_name="okabe_ito_on_white"):
         fig, ax = plt.subplots(figsize=(3.5, 2.45), layout="constrained")
-        specs = (
-            ("p50", "o", "-", "#0072B2", "p50"),
-            ("p95", "s", "--", "#D55E00", "p95"),
-            ("p99", "^", ":", "#000000", "p99"),
-        )
-        for key, marker, ls, color, label in specs:
-            ax.plot(
-                n, [r[key] for r in rows],
-                marker=marker, ls=ls, color=color, lw=1.1, ms=4.5,
-                label=label,
-            )
+        ys = []
+        for bucket, key, marker, ls, color, label in series:
+            if bucket in ("p50", "p95", "p99"):
+                y = [float(r[bucket]) for r in rows]
+            else:
+                y = [_lat(r, bucket, key) for r in rows]
+            ys.append(max(y))
+            ax.plot(n, y, marker=marker, ls=ls, color=color, lw=1.1, ms=4.5, label=label)
         ax.set_xscale("log")
         ax.set_xticks(n, [str(int(v)) for v in n])
         ax.set_xlim(8, 1300)
-        ax.set_ylim(0, max(r["p99"] for r in rows) * 1.08)
-        ax.set_xlabel("Concurrent agents N")
+        ax.set_ylim(0, max(ys) * 1.08)
+        ax.set_xlabel("In-flight requests N")
         ax.set_ylabel("Admission latency (ms)")
         ax.legend(loc="upper left")
         fig.savefig(path)
@@ -348,7 +363,10 @@ def main() -> None:
 
     s1 = json.loads((RESULTS / "stage1_report.json").read_text())
     s2 = json.loads((RESULTS / "stage2_report.json").read_text())
-    s3 = json.loads((RESULTS / "stage3_report.json").read_text())
+    s3_path = RESULTS / "stage3_postlock_report.json"
+    if not s3_path.exists():
+        s3_path = RESULTS / "stage3_report.json"
+    s3 = json.loads(s3_path.read_text())
     bars = {}
     bars.update(across_rep(s1))
     bars.update(across_rep(s2))

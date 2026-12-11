@@ -1,0 +1,42 @@
+{
+  "main_protocol": {
+    "window_s": 1.0,
+    "ttl_ms": 2000,
+    "positive_delay_ceiling_ms": null,
+    "negative_delay": "excluded from the mean, raw seq record kept, cause not assigned",
+    "percentiles": "telemetry p50/p95 are 1-second window means; per-packet delay is results/owd_ue1.jsonl"
+  },
+  "pilot": [
+    {
+      "stage": "stage1",
+      "regime": "Static",
+      "rep": 0,
+      "run_id": 140,
+      "t0_ms": 1797022591544,
+      "t1_ms": 1797022951549,
+      "why": "2s window and a silent 1000ms discard. Both step-up intervals are holes. Not in the main set because the protocol changed, not because the result is unwelcome."
+    }
+  ],
+  "after_window_change": [
+    {
+      "stage": "stage1",
+      "regime": "Static",
+      "rep": 2,
+      "run_id": 142,
+      "t0_ms": 1797023311607,
+      "t1_ms": 1797023671608,
+      "why": "Complete 1s-window repetition with ell_miss=0. A 30s exclusion was still armed and no sequence trace exists, so it is kept but not mixed into the main set."
+    }
+  ],
+  "transition": [
+    {
+      "stage": "stage1",
+      "regime": "Static",
+      "rep": 1,
+      "run_id": 141,
+      "t0_ms": 1797022951582,
+      "t1_ms": 1797023311584,
+      "why": "Probe process restarted about 96s into the repetition. The first step-up still fell under the 1000ms discard."
+    }
+  ]
+}

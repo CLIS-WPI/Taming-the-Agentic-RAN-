@@ -149,8 +149,16 @@ def run_stage1(reps: int = 5, duration_s: float = 360.0, quick: bool = False) ->
             details.append({"regime": regime, "rep": rep, "summary": summary.__dict__})
             print(
                 f"    meanC={summary.mean_C:.2f} save={summary.prb_savings_pct:.1f}% "
-                f"latV={100*summary.lat_viol_all:.1f}% thrV={100*summary.thr_viol:.1f}%"
+                f"latV={100*summary.lat_viol_all:.1f}% thrV={100*summary.thr_viol:.1f}% "
+                f"ell_n={summary.n_ell} ell_miss={summary.n_ell_missing}"
             )
+            if summary.n_ell == 0 or summary.n_ell_missing > summary.n_ell:
+                # Keep the repetition. Dropping it would hide a gap the
+                # controller may have caused. Missing samples stay missing.
+                print(
+                    f"    GAP {regime} rep {rep}: ell_n={summary.n_ell} "
+                    f"ell_miss={summary.n_ell_missing} (kept, not imputed)"
+                )
         # Average across reps for table
         if rep_summaries:
             import numpy as np

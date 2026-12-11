@@ -106,6 +106,15 @@ def run_stage2(reps: int = 3, duration_s: float = 360.0, quick: bool = False) ->
             )
             rep_summaries.append(summary)
             details.append({"regime": regime, "rep": rep, "summary": summary.__dict__})
+            print(
+                f"    ell_n={summary.n_ell} ell_miss={summary.n_ell_missing} "
+                f"latStep={100*summary.lat_viol_step:.1f}% thrV={100*summary.thr_viol:.1f}%"
+            )
+            if summary.n_ell == 0 or summary.n_ell_missing > summary.n_ell:
+                print(
+                    f"    GAP {regime} rep {rep}: ell_n={summary.n_ell} "
+                    f"ell_miss={summary.n_ell_missing} (kept, not imputed)"
+                )
 
             # LLM latency CDF snippet
             llm_ms = [d["llm_inference_ms"] for d in dec if d["llm_inference_ms"] is not None]

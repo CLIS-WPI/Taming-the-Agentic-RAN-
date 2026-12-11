@@ -17,70 +17,108 @@ ARBITER = os.environ.get("ARBITER_URL", "http://10.28.0.40:8080").rstrip("/")
 RESULTS = Path(os.environ.get("RESULTS_DIR", "/results"))
 
 
-def one_proposal(client: httpx.Client, agent_i: int, obs_version: int) -> Dict[str, Any]:
+def one_proposal(agent_i: int, obs_version: int, delta: int) -> Dict[str, Any]:
     body = {
         "agent_id": f"sim_{agent_i}",
         "obs_version": obs_version,
         "req_ts_ms": int(time.time() * 1000),
         "ttl_ms": 5000,
         "priority": "EFFICIENCY",
-        # Alternate tiny / zero / useful deltas to exercise gates
-        "changes": {"C": (1 if agent_i % 3 else 0) or (-1 if agent_i % 5 == 0 else 1)},
+        "changes": {"C": delta},
         "read_vars": ["q1", "q2", "C"],
     }
-    if body["changes"]["C"] == 0:
-        body["changes"]["C"] = 1
     t0 = time.perf_counter()
-    r = client.post(f"{ARBITER}/propose", json=body, timeout=10.0)
+    with httpx.Client(timeout=10.0) as client:
+        r = client.post(f"{ARBITER}/propose", json=body)
     r.raise_for_status()
     data = r.json()
     return {
         "ms": (time.perf_counter() - t0) * 1000.0,
         "admitted": bool(data.get("admitted")),
-        "changes": body["changes"],
+        "reason": data.get("reason"),
     }
 
 
+def _cdf_split(samples: List[float]) -> Dict[str, Any]:
+    if not samples:
+        return {"n": 0, "mean_ms": None, "p50": None, "p95": None, "p99": None}
+    return {
+        "n": len(samples),
+        "mean_ms": float(np.mean(samples)),
+        **latency_cdf(samples),
+    }
+
+
+def _burst(N: int, obs: int, delta_of) -> List[Dict[str, Any]]:
+    # One thread per request. N is in flight, not a queue behind a worker cap.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=N) as pool:
+        futs = [pool.submit(one_proposal, i, obs, delta_of(i)) for i in range(N)]
+        return [f.result() for f in concurrent.futures.as_completed(futs)]
+
+
 def bench_N(N: int, bursts: int = 3) -> Dict[str, Any]:
-    # Reset + generous dwell off for pure admission latency
+    """Accept path uses |ΔC|=2. Deadband path uses |ΔC|=1 at ε=1.5.
+
+    Freshness is off for this microbenchmark so a commit does not relabel the
+    rest of the burst as stale, and so more than one request can commit.
+    Dwell is off. The invariant gate stays on. P is widened only so the accept
+    sample is not truncated by the cell cap after a few steps; the caller
+    restores the RF configuration afterwards.
+    """
+    accepted: List[float] = []
+    rejected: List[float] = []
+    deadband: List[float] = []
     with httpx.Client(timeout=10.0) as client:
         client.post(
             f"{ARBITER}/admin/config",
             json={
                 "bypass": False,
-                "enable_freshness": True,
+                "enable_freshness": False,
                 "enable_deadband": True,
-                "enable_dwell": False,  # isolate admission path latency
+                "enable_dwell": False,
                 "enable_invariant": True,
+                "epsilon_prb": 1.5,
                 "tau_dwell_s": 0.0,
+                "p_max": 800,
+                "q1_floor": 0,
+                "q2_floor": 0,
             },
         )
-        client.post(f"{ARBITER}/admin/reset")
-        st = client.get(f"{ARBITER}/state").json()
-        obs = int(st.get("state_version", 0))
-
-        latencies: List[float] = []
         for _ in range(bursts):
-            with concurrent.futures.ThreadPoolExecutor(max_workers=min(N, 256)) as pool:
-                futs = [pool.submit(one_proposal, client, i, obs) for i in range(N)]
-                for f in concurrent.futures.as_completed(futs):
-                    latencies.append(f.result()["ms"])
-            # refresh obs
+            client.post(
+                f"{ARBITER}/admin/force",
+                json={"q1": 100, "q2": 100, "C": 250},
+            )
             st = client.get(f"{ARBITER}/state").json()
             obs = int(st.get("state_version", 0))
-            time.sleep(0.05)
+            for row in _burst(N, obs, lambda i: 2 if i % 2 == 0 else -2):
+                (accepted if row["admitted"] else rejected).append(row["ms"])
+            client.post(
+                f"{ARBITER}/admin/force",
+                json={"q1": 100, "q2": 100, "C": 250},
+            )
+            st = client.get(f"{ARBITER}/state").json()
+            obs = int(st.get("state_version", 0))
+            for row in _burst(N, obs, lambda i: 1 if i % 2 == 0 else -1):
+                deadband.append(row["ms"])
 
-    cdf = latency_cdf(latencies)
     return {
         "N": N,
-        "samples": len(latencies),
-        "mean_ms": float(np.mean(latencies)),
-        **cdf,
+        "in_flight": N,
+        "epsilon_prb": 1.5,
+        "freshness": False,
+        "accepted": _cdf_split(accepted),
+        "rejected": _cdf_split(rejected),
+        "deadband": _cdf_split(deadband),
     }
 
 
 def check_no_lost_updates(n_pairs: int = 16) -> Dict[str, Any]:
-    """Concurrent q1+=2 and q2+=2 must not drop an accepted write."""
+    """Serialization with the policy gates bypassed.
+
+    This does not check invariant preservation. With bypass on, q1 and q2 can
+    both climb until q1+q2 > C. The check is that every accepted write lands.
+    """
     with httpx.Client(timeout=10.0) as client:
         client.post(
             f"{ARBITER}/admin/config",
@@ -129,6 +167,8 @@ def check_no_lost_updates(n_pairs: int = 16) -> Dict[str, Any]:
     )
     return {
         "ok": ok,
+        "measures": "serialization_with_gates_bypassed",
+        "invariant_preserved": (final["q1"] + final["q2"] <= final["C"]),
         "n_pairs": n_pairs,
         "admitted_q1": n_q1,
         "admitted_q2": n_q2,
@@ -141,29 +181,37 @@ def run_stage3(
     quick: bool = False,
 ) -> Dict[str, Any]:
     Ns = Ns or ([10, 50, 100] if quick else [10, 50, 100, 500, 1000])
-    print("=== Stage 3: Arbiter Scalability Microbenchmark ===")
+    print("=== Stage 3: accept path vs deadband, gates restored after ===")
+    with httpx.Client(timeout=10.0) as client:
+        saved = client.post(f"{ARBITER}/admin/config", json={}).json()
+        st = client.get(f"{ARBITER}/state").json()
+        saved_q = {"q1": st["q1"], "q2": st["q2"], "C": st["C"]}
     rows = []
-    for N in Ns:
-        print(f"[stage3] N={N} …")
-        row = bench_N(N, bursts=2 if quick else 3)
-        rows.append(row)
+    try:
+        for N in Ns:
+            print(f"[stage3] N={N} …")
+            row = bench_N(N, bursts=2 if quick else 3)
+            rows.append(row)
+            acc, dead = row["accepted"], row["deadband"]
+            print(
+                f"    accept n={acc['n']} p50={acc['p50']} p95={acc['p95']}  "
+                f"deadband n={dead['n']} p50={dead['p50']}  "
+                f"other-reject n={row['rejected']['n']}"
+            )
+        print("[stage3] bypass serialization (not an invariant check) …")
+        correctness = check_no_lost_updates()
         print(
-            f"    mean={row['mean_ms']:.3f} ms  "
-            f"p50={row['p50']:.3f}  p95={row['p95']:.3f}  p99={row['p99']:.3f}"
+            f"    ok={correctness['ok']} final={correctness['final']} "
+            f"invariant_preserved={correctness['invariant_preserved']} "
+            f"admitted q1={correctness['admitted_q1']} q2={correctness['admitted_q2']}"
         )
-
-    print(f"\n{'N':>6} {'mean':>8} {'p50':>8} {'p95':>8} {'p99':>8}")
-    for r in rows:
-        print(
-            f"{r['N']:6d} {r['mean_ms']:8.3f} {r['p50']:8.3f} {r['p95']:8.3f} {r['p99']:8.3f}"
-        )
-
-    print("[stage3] concurrent correctness …")
-    correctness = check_no_lost_updates()
-    print(
-        f"    ok={correctness['ok']} final={correctness['final']} "
-        f"admitted q1={correctness['admitted_q1']} q2={correctness['admitted_q2']}"
-    )
+    finally:
+        with httpx.Client(timeout=10.0) as client:
+            cfg = dict(saved.get("cfg") or {})
+            cfg["bypass"] = saved.get("bypass", False)
+            client.post(f"{ARBITER}/admin/config", json=cfg)
+            client.post(f"{ARBITER}/admin/force", json=saved_q)
+            print(f"[stage3] restored cfg p_max={cfg.get('p_max')} state={saved_q}")
     out = {"rows": rows, "correctness": correctness}
     RESULTS.mkdir(parents=True, exist_ok=True)
     # Keep the pre-lock stage3_report.json until this run is accepted into the paper.

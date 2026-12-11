@@ -70,6 +70,8 @@ class AdmissionDecision(BaseModel):
     current_state: Optional[Dict[str, Any]] = None
     post_state: Optional[Dict[str, int]] = None
     arbiter_ms: float = 0.0
+    # now - req_ts at the TTL check, after the admit lock is held.
+    proposal_age_ms: Optional[int] = None
 
 
 class GateConfigOverride(BaseModel):

@@ -21,7 +21,7 @@ export UE2_PDU_IP="${UE2_PDU_IP:-10.45.0.3}"
 
 # Bidirectional echo / health / continuous UDP load API for Stage 0–3
 python3 - <<'PY' &
-import json, os, socket, time, threading, urllib.request
+import json, os, socket, struct, time, threading, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 UE1 = os.environ.get("UE1_PDU_IP", "10.45.0.2")
@@ -80,6 +80,24 @@ def _load_loop() -> None:
 
 
 threading.Thread(target=_load_loop, daemon=True).start()
+
+
+def _owd_sender() -> None:
+    """Timestamped downlink probe. The UE records arrival on tun_srsue."""
+    port = int(os.environ.get("OWD_UDP_PORT", "9103"))
+    period = float(os.environ.get("OWD_PERIOD_S", "0.05"))
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    seq = 0
+    while True:
+        try:
+            sock.sendto(struct.pack("!Id", seq & 0xFFFFFFFF, time.time()), (UE1, port))
+        except OSError:
+            pass
+        seq += 1
+        time.sleep(period)
+
+
+threading.Thread(target=_owd_sender, daemon=True).start()
 
 
 class H(BaseHTTPRequestHandler):

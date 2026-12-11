@@ -15,6 +15,8 @@ class GateResult:
     admitted: bool
     reason: Optional[str] = None
     post_state: Optional[ResourceState] = None
+    # Age of req_ts at the TTL check, which runs after this lock is held.
+    proposal_age_ms: Optional[int] = None
 
 
 def apply_changes(current: ResourceState, changes: dict) -> ResourceState:
@@ -153,7 +155,10 @@ def admit(
     """Evaluate and commit under one lock. Returns (result, new_version)."""
     cfg = cfg or state.cfg
     with state._lock:
+        if now_ms is None:
+            now_ms = int(time.time() * 1000)
         result = evaluate_proposal(proposal, state, cfg, now_ms=now_ms, now_s=now_s)
+        result.proposal_age_ms = now_ms - int(proposal.req_ts_ms)
         if not result.admitted or result.post_state is None:
             return result, None
         new_version = state.apply_absolute(result.post_state, set(proposal.changes.keys()))
