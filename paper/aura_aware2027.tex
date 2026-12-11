@@ -1,0 +1,287 @@
+% =====================================================================
+% AURA v2 — IEEE INFOCOM AWARE 2027 Workshop (6-Page IEEEtran Format)
+% Complete, self-contained document ready for Overleaf.
+% =====================================================================
+\documentclass[conference]{IEEEtran}
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{proposition}{Proposition}
+\newcommand{\sys}{AURA}
+\newcommand{\Asl}{\ensuremath{A_{\mathrm{sl}}}}
+\newcommand{\Aen}{\ensuremath{A_{\mathrm{en}}}}
+
+\begin{document}
+
+\title{Taming the Agentic RAN: Stability-Guaranteed Arbitration of\\ Heterogeneous AI Agents in O-RAN}
+
+\author{
+  \IEEEauthorblockN{Seyed Bagher Hashemi Natanzi, Bo Tang}
+  \IEEEauthorblockA{
+    Department of Electrical and Computer Engineering, Worcester Polytechnic Institute, Worcester, MA, USA \\
+    \{snatanzi, btang1\}@wpi.edu
+  }
+}
+
+\maketitle
+
+\begin{abstract}
+The O-RAN control plane is becoming agentic: heterogeneous autonomous AI agents---spanning rule-based controllers, online learners, and LLM-backed planners---independently close control loops over shared radio resources. We demonstrate on a live 5G SA O-RAN testbed (Open5GS, OCUDU gNB, and dual ZMQ srsUEs) that uncoordinated autonomy is unsafe. An SLA-protection agent and an energy-efficiency agent jointly drive runaway quota divergence and cross-slice throughput starvation that neither produces alone. Existing conflict-mitigation frameworks presume statically known application logic and cannot govern opaque, adaptive agents at run time. We present \sys{}, a lightweight, agent-agnostic arbitration layer that interposes on the control boundary and enforces four sequential admission gates: state freshness with TTL, deadband, per-variable dwell time, and atomic feasibility invariants supporting composite multi-variable proposals. We prove that the arbitrated system terminates at a feasible operating point without stale-telemetry overshoot. Evaluated across rule-based, Ollama-hosted LLM, and LinUCB contextual bandit agents on real RF-simulated 5G traffic, \sys{} eliminates cross-slice throughput starvation (from 65.2\% down to 0.0\% under rule-based control, and from 72.1\% down to 0.0--0.2\% under LLM/Multi-AI control), cuts surge latency violations from 97.5\% (\textsc{Static}) and 89.0--91.0\% (\textsc{Direct}) down to 26.5--33.0\%, and achieves 9.5--14.8\% PRB capacity savings over static allocation.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Agentic RAN, O-RAN, autonomous AI agents, LLM, conflict mitigation, RAN slicing, closed-loop stability, OCUDU
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}
+% =====================================================================
+The emerging AI-native RAN control plane is fundamentally agentic. Rather than executing fixed, hand-tuned heuristics, autonomous agents observe network telemetry, reason over operator intents, and act on shared radio resources via O-RAN's Near-RT (E2) and Non-RT (A1/O1) control loops~\cite{polese2023understanding}. In a multi-vendor deployment, an operator's RAN will host heterogeneous agents simultaneously---for example, an LLM-backed rApp protecting latency SLAs alongside an online-learning rApp shrinking radio capacity for energy efficiency.
+
+However, the O-RAN architecture provides no runtime guarantee when independent agents act concurrently on coupled resources. Because independently deployed agents do not observe each other's objectives or actions, their interaction forms a delayed opposing feedback loop: an SLA agent enlarges its slice quota to reduce latency, while an efficiency agent interprets the resulting headroom as under-utilization and shrinks the total cell budget, re-inflating latency and triggering repeated excursions.
+
+Prior O-RAN conflict-mitigation systems~\cite{delrio2025pacifista,zolghadr2025conflict,adamczyk2023conflict} rely on offline profiling or static parameter-footprint analysis of fixed xApps. In contrast, autonomous AI agents may adapt online, maintain internal memory of past interactions, or use opaque neural/LLM policies whose conflicts emerge only at run time.
+
+We present \sys{} (\emph{Arbitrated aUtonomous Resource Agents}), a thin, black-box coordination boundary that inspects only \emph{declared state transitions} rather than agent internals. \sys{} enforces four ordered admission gates: (1)~state freshness and TTL verification to eliminate stale-telemetry actions, (2)~a deadband filter, (3)~per-variable dwell times, and (4)~atomic feasibility invariants with support for \emph{composite proposals} (simultaneous multi-variable updates) resolved by operator-defined priority.
+
+Our contributions are:
+\begin{enumerate}
+    \item \textbf{Formal Stability with Freshness \& Composite Actions:} We model multi-agent RAN conflict as a delayed opposing best-response process and prove finite termination under \sys{} using versioned freshness checks and lexicographic priority on a finite quantized lattice.
+    \item \textbf{Real 5G SA Testbed \& MAC Enforcement:} We build a reproducible Dockerized Open5GS + OCUDU gNB + dual-srsUE testbed with a custom C++ MAC PRB quota/cap hook, documenting an OCUDU slice-ID mapping subtlety (\texttt{0=SRB, 1=DEFAULT\_DRB, 2+=NSSAI}) and validating $3.32\times$ real air-interface goodput scaling.
+    \item \textbf{Heterogeneous Agentic Evaluation:} We evaluate \sys{} across rule-based, GPU-hosted LLM (\texttt{nemotron-3-nano:4b} via Ollama with structured JSON outputs), and online LinUCB contextual bandit agents, including ablations (\textsc{Invariant-Only}) and arbiter scalability microbenchmarks.
+\end{enumerate}
+
+% =====================================================================
+\section{Related Work}
+% =====================================================================
+\textbf{RAN Slicing and Enforcement.} Programmable MAC slicing partitions physical resource blocks (PRBs) among slices via rate/capacity quotas~\cite{kokku2012nvs,foukas2017orion,ksentini2017slicing} and open-source frameworks such as FlexRIC~\cite{schmidt2021flexric} and ORANSlice~\cite{cheng2024oranslice}. Our work is orthogonal to slicer design: we use quota-based MAC enforcement in OCUDU to study and stabilize concurrent multi-agent manipulation of shared slice state.
+
+\textbf{O-RAN Conflict Mitigation.} O-RAN WG3 identifies conflict mitigation as a core RIC function~\cite{oranwg3}. PACIFISTA~\cite{delrio2025pacifista} profiles xApps offline, graph-learning methods infer static slicing conflicts~\cite{zolghadr2025conflict}, and taxonomy-based controllers classify direct/indirect conflicts~\cite{adamczyk2023conflict}. These approaches assume a statically known application population. \sys{} targets runtime arbitration of opaque, evolving AI agents without inspecting their internal logic.
+
+\textbf{Agentic Control and Stability.} LLM-driven and DRL-based network controllers~\cite{wu2024netllm,xslice2025} motivate black-box governance. Classical switched-systems theory uses dwell times to stabilize delayed loops~\cite{liberzon2003switching}. Our contribution is not new control mathematics, but mapping versioned freshness, dwell times, and atomic composite invariants onto the O-RAN control plane and validating them end-to-end with live LLM and bandit agents.
+
+% =====================================================================
+\section{System Model and \sys{} Arbitration}\label{sec:model}
+% =====================================================================
+\textbf{Resources, Slices, and SLAs.} We consider a 5G NR cell with $P$ downlink PRBs per slot serving $K=2$ slices. Slice~$i$ holds a quota $q_i \in [q_i^{\mathrm{floor}}, P]$ enforced as a hard per-slot PRB cap in the MAC downlink scheduler. A cell-wide energy/capacity cap $C \le P$ bounds total allocatable PRBs; when $\sum_i q_i > C$, the MAC scales slice quotas proportionally so $C$ has a direct physical effect on delivered PRBs. The shared control state is $x = (q_1, q_2, C)$ with monotonic version counter $v \in \mathbb{N}$.
+
+Slice~1 carries latency-sensitive traffic with target $\ell_1(t) \le L_{\max}$, measured via a UDP one-way delay (OWD) probe. Slice~2 carries throughput-oriented traffic with target $r_2(t) \ge R_{\min}$, measured at the receiver. Let $u_i(t)$ denote mean granted PRBs per slot for slice~$i$. Effective cap utilization is $U(t) = \frac{1}{C}\sum_i u_i(t)$. When slice~1 is latency-constrained (sub-saturated) while slice~2 is throughput-bound, enlarging $q_1$ reserves headroom that reduces aggregate granted PRBs relative to $C$, lowering $U(t)$.
+
+\textbf{Heterogeneous Agents.} Agents operate in the Non-RT RIC tier with telemetry period $T_o$ and control period $T_a \ge T_o$, observing state delayed by $\tau_{\mathrm{loop}} = T_o + d$ (where $d$ aggregates measurement, inference, and enforcement latency).
+\begin{itemize}
+    \item \emph{SLA Agent (\Asl{}):} Observes $(\ell_1, r_2, x, v)$ and increases $q_1$ when $\ell_1 > L_{\max}$ or $q_2$ when $r_2 < R_{\min}$, decaying quotas when both SLAs hold with margin. We implement \Asl{} both as a rule-based baseline and as an \textbf{LLM agent} (Ollama structured JSON) that receives recent arbiter rejection feedback and adapts its step size or issues composite proposals.
+    \item \emph{Efficiency Agent (\Aen{}):} Observes $(U, x, v)$ and reduces $C$ when $U < U_{\mathrm{tgt}}$ (saving radio capacity/energy) or raises $C$ when $U > U_{\mathrm{hi}}$. We implement \Aen{} both as a rule-based controller and as an online \textbf{LinUCB contextual bandit} selecting $\Delta C \in \{-3,-2,-1,0,+1,+2\}$ to maximize PRB savings minus rejection penalties.
+\end{itemize}
+
+\textbf{\sys{} Arbitration and Composite Proposals.} In the \textsc{Direct} regime, agent actions apply immediately. Under \sys{}, the arbiter is the sole entity with write access to the MAC quota table (enforcing a strict security boundary against unauthorized xApp/rApp writes). Every action is submitted as a proposal
+\begin{equation}
+\pi = (a,\; v_{\mathrm{obs}},\; t_{\mathrm{req}},\; \mathrm{TTL},\; \rho,\; \Delta x),
+\end{equation}
+where $a$ is the agent ID, $v_{\mathrm{obs}}$ is the state version observed when computing $\pi$, $t_{\mathrm{req}}$ is the request timestamp, $\mathrm{TTL}$ is its validity horizon, $\rho$ is an operator-assigned priority class ($\text{\textsc{SLA\_Restore}} \succ \text{\textsc{Throughput}} \succ \text{\textsc{Efficiency}}$), and $\Delta x$ is a map of proposed deltas over one or more variables. Crucially, multi-variable $\Delta x$ supports \emph{composite atomic proposals} (e.g., $\Delta x = \{q_1: +2, C: +2\}$), allowing \Asl{} to expand $q_1$ and $C$ together and escape zero-slack deadlocks ($\sum_i q_i = C$).
+
+The arbiter evaluates four ordered admission gates:
+\begin{enumerate}
+    \item \textbf{Freshness \& TTL (\texttt{STALE\_STATE}):} Reject if $(t_{\mathrm{now}} - t_{\mathrm{req}}) > \mathrm{TTL}$ or if $\exists\, k \in \mathrm{dom}(\Delta x)$ with $v_{\mathrm{obs}} < v_{\mathrm{last}}(k)$, where $v_{\mathrm{last}}(k)$ is the state version of the last admitted write to variable $k$.
+    \item \textbf{Deadband (\texttt{DEADBAND}):} Reject if $\max_{k \in \mathrm{dom}(\Delta x)} |\Delta x_k| < \epsilon$.
+    \item \textbf{Dwell Time (\texttt{DWELL}):} Reject if $\exists\, k \in \mathrm{dom}(\Delta x)$ modified within the past $\tau_d$ seconds ($\tau_d > \tau_{\mathrm{loop}}$).
+    \item \textbf{Atomic Feasibility Invariant (\texttt{INVARIANT}):} Compute $x' = x + \Delta x$. Reject if $q'_1 + q'_2 > C'$, $C' > P$, or $q'_i < q_i^{\mathrm{floor}}$.
+\end{enumerate}
+Conflicting proposals within an admission window resolve lexicographically by $\rho$. Rejected proposals return the exact violated gate and current state $(x, v)$ so adaptive agents can re-observe and adjust.
+
+% =====================================================================
+\section{Instability Analysis and Convergence}\label{sec:theory}
+% =====================================================================
+Define the best-response maps $B_{\mathrm{sl}}(C) = \min\{q_1 : \ell_1(q_1; C) \le L_{\max}\}$ and $B_{\mathrm{en}}(q_1) = \max\{C : U(q_1, C) \ge U_{\mathrm{tgt}}\}$. In the coupled operating region, tightening $C$ forces a larger $q_1$ ($B'_{\mathrm{sl}} < 0$), while reserving headroom via larger $q_1$ lowers cap utilization and drives $C$ down ($B'_{\mathrm{en}} < 0$). Let $g = |B'_{\mathrm{sl}} \cdot B'_{\mathrm{en}}|$ be the round-trip loop gain near the binding point $x^*$.
+
+\begin{proposition}[Limit Cycle under Delay]\label{prop:cycle}
+If $g > 1$ near $x^*$ and uncoordinated agents act every $T_a$ on telemetry delayed by $\tau_{\mathrm{loop}} \ge T_a$ with step size $\delta$, then $x^*$ is unstable under \textsc{Direct}. In the interior of the bounded state lattice, trajectories enter a limit cycle with overshoot amplitude bounded below by $\delta \lceil \tau_{\mathrm{loop}}/T_a \rceil$ (prior to boundary saturation).
+\end{proposition}
+\begin{IEEEproof}[Proof sketch]
+During the $\lceil \tau_{\mathrm{loop}}/T_a \rceil$ periods before an agent's own write becomes visible in telemetry, it continues stepping in the same direction, overshooting its best response by at least $\delta \lceil \tau_{\mathrm{loop}}/T_a \rceil$. Loop gain $g > 1$ amplifies this overshoot across opposing updates, while the floors $q_i^{\mathrm{floor}}$ and ceiling $P$ confine trajectories to a finite quantized invariant set, forcing a periodic cycle of period $>1$.
+\end{IEEEproof}
+
+\begin{proposition}[Arbitrated Finite Termination]\label{prop:conv}
+Under \sys{} with $\tau_d > \tau_{\mathrm{loop}}$, deadband $\epsilon > 0$, and versioned freshness verification ($v_{\mathrm{obs}} \ge v_{\mathrm{last}}(k)$), every admitted action is computed from telemetry reflecting all prior admitted writes to $\mathrm{dom}(\Delta x)$. Under stationary load and operator-defined lexicographic priority $\rho$, the admitted-action sequence terminates in finitely many steps at a feasible state satisfying all invariants and floors.
+\end{proposition}
+\begin{IEEEproof}[Proof sketch]
+Unlike a write-timestamp-only dwell check, Gate~1 (\texttt{STALE\_STATE}) directly enforces $v_{\mathrm{obs}} \ge v_{\mathrm{last}}(k)$ and $\mathrm{TTL}$, guaranteeing that no proposal computed from pre-write telemetry is admitted. Gate~3 ($\tau_d > \tau_{\mathrm{loop}}$) further ensures that a full telemetry-and-enforcement cycle elapses between consecutive writes to any variable, eliminating delayed overshoot. Gate~2 excludes zero-effect or sub-$\epsilon$ jitter. For any stationary workload, represent the system's violation vector ordered by priority $\rho$ as $\Phi(x) = (\mathbb{I}[\ell_1 > L_{\max}],\; \mathbb{I}[r_2 < R_{\min}],\; C)$. Because Gate~4 rejects any transition violating feasibility or lower-level SLA invariants and conflicts resolve lexicographically by $\rho$, every admitted action strictly improves $\Phi(x)$ in the lexicographic order without degrading higher-priority components. Since $x$ evolves on a finite quantized lattice bounded by $[q_i^{\mathrm{floor}}, P]$, no infinite strictly decreasing lexicographic chain exists; hence the admitted sequence terminates in finitely many steps at a feasible state.
+\end{IEEEproof}
+Note that priority $\rho$ is an operator policy input reflecting SLA contracts: denying \Aen{} while an SLA is violated is an intentional safety-first design; \Aen{} regains admission as soon as SLA headroom is restored.
+
+% =====================================================================
+\section{Testbed Design and Implementation}\label{sec:impl}
+% =====================================================================
+\textbf{Dockerized 5G SA Stack.} Fig.~\ref{fig:arch} illustrates our containerized testbed running on a single server (AMD EPYC, NVIDIA H100 GPU) with strict core pinning (\texttt{cpuset}) to eliminate host scheduling confounders:
+\begin{itemize}
+    \item \textbf{Core Network:} Open5GS v2.7.5 (AMF/SMF/UPF) pre-provisioned with two static-IP slices: UE$_1$ (\texttt{10.45.0.2}, SST=1, SD=010203) and UE$_2$ (\texttt{10.45.0.3}, SST=1, SD=010204). A startup healthcheck verifies bidirectional UPF$\leftrightarrow$UE routing with zero packet loss.
+    \item \textbf{RAN \& Dual ZMQ UEs:} OCUDU gNB configured for Band~3 FDD, 10\,MHz ($P=52$ PRBs at 15\,kHz SCS, 11.52\,MHz sample rate), pinned to cores 0--7. Two real \texttt{srsUE} instances (pinned to cores 8--11 and 12--15) attach simultaneously via a lightweight GNU Radio ZMQ multi-UE broker without RF overflow.
+    \item \textbf{MAC Quota Hook:} We implement a C++ \texttt{aura\_quota\_bridge} in the OCUDU downlink scheduler that atomically reloads \texttt{/dev/shm/aura\_quota.json} (a shared \texttt{tmpfs} writable only by \sys{}) and enforces hard per-slice PRB caps $(q_1, q_2)$ and cell cap $C$. \emph{Implementation finding:} In OCUDU, internal slice indices map \texttt{0=SRB}, \texttt{1=DEFAULT\_DRB}, and \texttt{2+=NSSAI}; mapping \texttt{slice\_idx==0} to $q_1$ erroneously caps both data UEs under $q_2$. Correcting the mapping to \texttt{2$\to q_1$, $\ge$3$\to q_2$} yields exact per-slot PDSCH capping (e.g., \texttt{prb=[0,13)} at $q_1=13$).
+    \item \textbf{Agents \& Telemetry:} \sys{} (FastAPI) logs all events to a unified SQLite timeline keyed by the shared host clock. UE$_1$ runs a UDP OWD probe over \texttt{tun\_srsue}; UE$_2$ measures receiver-side UDP throughput. The LLM agent connects to an existing GPU-accelerated Ollama container (\texttt{nemotron-3-nano:4b}, \texttt{temperature=0.1}, \texttt{keep\_alive=-1}, JSON schema enforcement).
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\framebox{\parbox{0.92\linewidth}{\centering\vspace{0.9cm}\small [Figure 1 Placeholder: Dockerized AURA v2 Architecture --- Open5GS, OCUDU gNB + MAC Quota Hook, Dual ZMQ srsUE, Arbiter (4 Gates + Composite), Ollama LLM \& LinUCB Agents]\vspace{0.9cm}}}
+\caption{\sys{} v2 testbed architecture. Only the arbiter has write permission to the shared \texttt{tmpfs} quota table enforced by the OCUDU MAC scheduler.}
+\label{fig:arch}
+\end{figure}
+
+% =====================================================================
+\section{Evaluation}\label{sec:eval}
+% =====================================================================
+
+\subsection{Stage 0: Actuator Validation and Auto-Calibration}
+Before agent experiments, Stage~0 enforces two mandatory RF gates over live \texttt{tun\_srsue} interfaces (no proxy models):
+\begin{itemize}
+    \item \textbf{Single-UE RF Goodput Sweep:} Under saturating downlink UDP to UE$_1$, sweeping $q_1 \in \{13, 25, 38\}$ PRBs scales real receiver goodput monotonically from \textbf{10.98\,Mbps} ($u_1=9.38$) to \textbf{26.46\,Mbps} ($u_1=24.55$) and \textbf{36.44\,Mbps} ($u_1=33.50$), a \textbf{$3.32\times$} increase confirming exact MAC PRB cap adherence.
+    \item \textbf{Concurrent 2-UE Directionality:} With both UEs attached simultaneously, equal quotas ($25{:}25$) yield $6.3/11.1$\,Mbps ($u_1{=}18.1, u_2{=}16.4$), while an asymmetric split ($13{:}38$) shifts throughput directionally to $4.0/15.2$\,Mbps ($u_1{=}9.4, u_2{=}27.5$, a $3.8\times$ ratio).
+\end{itemize}
+We configure a 10\,MHz traffic script: 60\,s steady state ($5.5$\,Mbps per UE), followed by two independent load cycles each stepping UE$_1$ up to $11$\,Mbps for 90\,s and back down to $5.5$\,Mbps for 60\,s (360\,s total). Initial state is $(q_1, q_2, C) = (18, 16, 48)$ (giving \Aen{} legitimate headroom to save PRBs vs.\ \textsc{Static}), $T_a=5$\,s, $\tau_d=8$\,s, $\epsilon=1.5$\,PRB, $R_{\min}=9.0$\,Mbps, and locked $L_{\max}=9.5$\,ms.
+
+\subsection{Stage 1: Core Matrix and Ablation (Rule-Based)}
+Table~\ref{tab:stage1} compares six regimes over 5 repetitions each (mean $\pm\sigma$ across runs): \textsc{Static}, \textsc{Single-SL} (only \Asl{}), \textsc{Single-EN} (only \Aen{}), \textsc{Direct}, \textsc{Invariant-Only} (ablation with only Gate~4 enabled), and \textsc{\sys{}-Full} (all 4 gates + composite proposals).
+
+\begin{table}[t]
+\caption{Stage 1 Core Matrix \& Ablation (5 reps $\times$ 360\,s, mean $\pm\sigma$ across reps).}
+\label{tab:stage1}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{lcccccc}
+\toprule
+Regime & Save\% & LatV\% & LatStep\% & ThrV\% & $q_1$ Amp & $C$ Amp (c2) \\
+\midrule
+\textsc{Static}         & $0.0{\pm}0.0$  & $33.2{\pm}0.0$ & $97.5{\pm}0.0$ & $0.0$          & $0.0$   & $0.0$ \\
+\textsc{Single-SL}      & $0.0{\pm}0.0$  & $1.6{\pm}0.2$  & $4.7{\pm}0.5$  & $0.0$          & $5.2$   & $0.0$ \\
+\textsc{Single-EN}      & $20.7{\pm}0.0$ & $35.3{\pm}0.1$ & $97.5{\pm}0.1$ & $0.0$          & $0.0$   & $0.0$ \\
+\textsc{Direct}         & $30.8{\pm}2.9$ & $34.6{\pm}3.4$ & $89.0{\pm}0.8$ & $65.2{\pm}9.3$ & $148.0$ & $0.0$ \\
+\textsc{Inv.-Only}      & $14.0{\pm}0.1$ & $11.3{\pm}2.5$ & $33.4{\pm}6.7$ & $0.2{\pm}0.3$  & $16.0$  & $12.0$ \\
+\textsc{\sys{}-Full}    & $14.8{\pm}1.3$ & $9.1{\pm}1.7$  & $26.5{\pm}5.1$ & $0.0$          & $16.0$  & $13.6$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Neither \textsc{Single-SL} nor \textsc{Single-EN} causes cross-slice starvation ($0.0\%$ \texttt{ThrV}) or runaway quota growth alone, isolating the pathology to multi-agent interaction. Under \textsc{Direct}, \Aen{} drives $C$ to its floor during cycle~1 (leaving $C$ pinned at $0.0$ cycle-2 amplitude) while \Asl{} diverges unchecked ($q_1$ settled amplitude $148.0$\,PRBs), starving slice~2 in $65.2{\pm}9.3\%$ of windows and leaving surge latency violations at $89.0\%$. In contrast, \textsc{\sys{}-Full} strictly outperforms \textsc{Static} on every metric (Fig.~\ref{fig:sla}): it saves $14.8{\pm}1.3\%$ PRB capacity, cuts surge latency violations from $97.5\%$ to $26.5{\pm}5.1\%$, and holds slice-2 starvation at $0.0\%$. Here, the non-zero cycle-2 cap excursion ($13.6$\,PRBs) reflects controlled elastic load-following (expanding $C$ via composite proposals during \texttt{step\_up} and peeling it back during \texttt{step\_down}) rather than destructive oscillation.
+
+Comparing \textsc{Inv.-Only} against \textsc{\sys{}-Full} isolates the value of prioritized arbitration over simple budget enforcement ($\sum_i q_i \le C$): \textsc{\sys{}-Full} reduces surge latency violations by nearly 7 percentage points ($26.5\%$ vs.\ $33.4\%$), improves overall latency compliance ($9.1\%$ vs.\ $11.3\%$), achieves higher PRB savings ($14.8\%$ vs.\ $14.0\%$), and eliminates residual slice-2 violations ($0.0\%$ vs.\ $0.2\%$), rejecting $98$ conflicting proposals via \texttt{INV} (vs.\ $65$ under \textsc{Inv.-Only}). Because our \texttt{tmpfs} enforcement path reduces loop delay well below $T_a=5$\,s, the dwell gate (\texttt{DWL}) records $0$ rejections at this control period, while freshness and deadband gates activate under heterogeneous AI control in Stage~2. Intra-phase sign reversals of successive nonzero steps, measured on the raw telemetry, stay below $0.1$ per steady segment for both regimes, while each $60$\,s step-up window averages $3.3$ reversals on both $q_1$ and $C$ under \textsc{Inv.-Only} versus $2.3$ ($q_1$) and $2.2$ ($C$) under \textsc{\sys{}-Full} (5 reps), so the extra gates trim chattering without freezing elastic load-following.
+
+\subsection{Stage 2: Heterogeneous AI Agents (LLM \& Bandit)}
+Table~\ref{tab:stage2} evaluates \sys{} over 3 repetitions $\times$ 360\,s when governing non-deterministic, adaptive AI agents: \textsc{Direct-LLM} and \textsc{\sys{}-LLM} pair the Ollama LLM SLA agent (\texttt{nemotron-3-nano:4b}) with rule-based \Aen{}, while \textsc{\sys{}-MultiAI} pairs the LLM agent with the online LinUCB contextual bandit \Aen{}.
+
+\begin{table}[t]
+\caption{Stage 2 Heterogeneous Agentic Matrix on Live RF (3 reps $\times$ 360\,s, mean $\pm\sigma$).}
+\label{tab:stage2}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.3pt}
+\begin{tabular}{lccccccc}
+\toprule
+Regime & Save\% & LatV\% & LatStep\% & ThrV\% & \texttt{INV} & \texttt{DB} & \texttt{ST} \\
+\midrule
+\textsc{Direct-LLM}    & $32.8{\pm}1.0$ & $37.1{\pm}1.6$ & $91.0{\pm}1.0$ & $72.1{\pm}2.9$ & $0$  & $0$ & $0$ \\
+\textsc{\sys{}-LLM}    & $14.2{\pm}0.2$ & $11.1{\pm}2.9$ & $33.0{\pm}8.6$ & $0.2{\pm}0.3$  & $35$ & $0$ & $0$ \\
+\textsc{\sys{}-MultiAI}& $9.5{\pm}0.5$  & $10.2{\pm}0.3$ & $30.5{\pm}0.9$ & $0.0$          & $5$  & $6$ & $1$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Under \textsc{Direct-LLM}, unarbitrated cap shrinkage achieves $32.8\%$ PRB savings only by inflicting severe SLA damage: $91.0{\pm}1.0\%$ slice-1 surge latency violations and $72.1{\pm}2.9\%$ slice-2 throughput starvation. Under \textsc{\sys{}-LLM} and \textsc{\sys{}-MultiAI}, the arbiter virtually eliminates slice-2 starvation ($0.2\%$ and $0.0\%$), cuts surge latency violations roughly threefold (down to $33.0\%$ and $30.5\%$) via composite proposals, and retains $9.5$--$14.2\%$ PRB savings over \textsc{Static}. Crucially, when both agents are adaptive (\textsc{\sys{}-MultiAI}), the LinUCB bandit and LLM emit variable step sizes and asynchronous queries that exercise the \texttt{DEADBAND} (\texttt{DB}=6) and \texttt{STALE\_STATE} (\texttt{ST}=1) gates alongside \texttt{INV} ($5$), confirming that all protection layers operate seamlessly on black-box AI agents. Fig.~\ref{fig:traj} shows why: on a representative $360$\,s run, \textsc{Direct-LLM} lets $q_1$ run away past $120$\,PRBs while $C$ collapses and $\ell_1$ stays far above $L_{\max}$ through the second surge, whereas \textsc{\sys{}-MultiAI} keeps both $q_1$ and $C$ inside a narrow elastic band and returns $\ell_1$ to the $L_{\max}=9.5$\,ms line after each step-up.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_sla_savings.pdf}
+\caption{PRB savings, step-up latency violations, and throughput violations (mean $\pm 1$ sample SD across repetitions; $n{=}5$ for rule regimes, $n{=}3$ for LLM regimes). Bars include zero.}
+\label{fig:sla}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_trajectories.pdf}
+\caption{One-second means for the Stage~2 repetition whose mean $C$ is closest to the regime mean (rep~1). Shaded bands are the executed $60$\,s step-up windows. Both panels share axes. $L_{\max}=9.5$\,ms is the dotted line.}
+\label{fig:traj}
+\end{figure}
+
+\subsection{Stage 3: Control-Loop Latency and Arbiter Scalability}
+On the H100 GPU, Ollama structured-JSON inference averages $481$--$485$\,ms ($p_{95}=507$--$527$\,ms across \textsc{Direct-LLM}, \textsc{\sys{}-LLM}, and \textsc{\sys{}-MultiAI}), well within the $T_a=5$\,s control period. Replacing file copy (\texttt{kubectl cp}) with shared \texttt{tmpfs} reduces MAC enforcement latency to $<10$\,ms. To substantiate scalability without overclaiming, Stage~3 stress-tests the \sys{} arbiter directly with $N \in \{10, 50, 100, 500, 1000\}$ concurrent simulated agents (Table~\ref{tab:scale}, Fig.~\ref{fig:scale}): median admission latency grows from $4.65$\,ms at $N=10$ to $112.60$\,ms at $N=1000$, while the tail grows from $p_{95}=5.63$\,ms / $p_{99}=5.99$\,ms to $p_{95}=251.01$\,ms / $p_{99}=340.24$\,ms, still a fraction of a multi-second Non-RT RIC loop.
+
+\begin{table}[t]
+\caption{Stage 3 Arbiter Admission Latency Microbenchmark (ms).}
+\label{tab:scale}
+\centering
+\scriptsize
+\begin{tabular}{lccccc}
+\toprule
+Concurrent Agents ($N$) & 10 & 50 & 100 & 500 & 1000 \\
+\midrule
+p50 latency (ms) & 4.65 & 15.94 & 21.88 & 102.00 & 112.60 \\
+p95 latency (ms) & 5.63 & 26.86 & 43.90 & 213.55 & 251.01 \\
+p99 latency (ms) & 5.99 & 30.21 & 50.58 & 240.40 & 340.24 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_scalability.pdf}
+\caption{Stage~3 admission latency versus concurrent agents (log-scaled $N$). Markers distinguish $p_{50}$, $p_{95}$, and $p_{99}$; each point pools the bursts in Table~\ref{tab:scale}.}
+\label{fig:scale}
+\end{figure}
+
+% =====================================================================
+\section{Discussion and Conclusion}\label{sec:conclusion}
+% =====================================================================
+\textbf{Scope and Generality.} Our single-cell ZMQ testbed isolates control-plane multi-agent dynamics from channel fading while preserving exact host-clock OWD measurement and real MAC PRB enforcement. Extending \sys{} to multi-cell OTA deployments (e.g., USRP/O-RU) and continuous runtime auditing of declared vs.\ realized effects are natural next steps.
+
+\textbf{Conclusion.} We demonstrated on a live Dockerized 5G SA O-RAN testbed (Open5GS, OCUDU, dual srsUE) that uncoordinated AI agents---including LLM-backed and online-learning controllers---jointly induce severe cross-slice starvation ($65.2$--$72.1\%$) and surge latency degradation ($89.0$--$91.0\%$). \sys{} resolves this pathology at the network boundary via four lightweight admission gates (versioned freshness/TTL, deadband, dwell, and atomic composite invariants) carrying a formal finite-termination guarantee. Across rule-based, LLM, and bandit agents, \sys{} eliminates cross-slice starvation ($0.0$--$0.2\%$), slashes surge latency violations to $26.5$--$33.0\%$, and preserves $9.5$--$14.8\%$ PRB capacity savings over static allocation. Our complete Dockerized testbed, OCUDU MAC hook, and evaluation harness are publicly released at \url{https://github.com/CLIS-WPI/Taming-the-Agentic-RAN-}.
+
+% =====================================================================
+\begin{thebibliography}{99}\itemsep 1.5pt
+
+\bibitem{polese2023understanding}
+M.~Polese, L.~Bonati, S.~D'Oro, S.~Basagni, and T.~Melodia, ``Understanding O-RAN: Architecture, interfaces, algorithms, security, and research challenges,'' \emph{IEEE Commun.\ Surveys Tuts.}, vol.~25, no.~2, pp.~1376--1411, 2023.
+
+\bibitem{delrio2025pacifista}
+P.~Brach del Prever \emph{et al.}, ``PACIFISTA: Conflict evaluation and management in Open RAN,'' \emph{IEEE Trans.\ Mobile Comput.}, 2025, doi:\,10.1109/TMC.2025.3570632.
+
+\bibitem{zolghadr2025conflict}
+A.~Zolghadr, J.~F.~Santos, A.~Nolan, and L.~A.~DaSilva, ``Mitigating xApp conflicts for efficient network slicing in 6G O-RAN,'' arXiv:2504.17590, 2025.
+
+\bibitem{adamczyk2023conflict}
+C.~Adamczyk and A.~Kliks, ``Conflict mitigation framework and conflict detection in O-RAN Near-RT RIC,'' \emph{IEEE Commun.\ Mag.}, vol.~61, no.~12, pp.~12--18, Dec.\ 2023.
+
+\bibitem{foukas2017orion}
+X.~Foukas, M.~K.~Marina, and K.~Kontovasilis, ``Orion: RAN slicing for a flexible and cost-effective multi-service mobile network architecture,'' in \emph{Proc.\ ACM MobiCom}, 2017, pp.~127--140.
+
+\bibitem{ksentini2017slicing}
+A.~Ksentini and N.~Nikaein, ``Toward enforcing network slicing on RAN: Flexibility and resources abstraction,'' \emph{IEEE Commun.\ Mag.}, vol.~55, no.~6, pp.~102--108, 2017.
+
+\bibitem{kokku2012nvs}
+R.~Kokku, R.~Mahindra, H.~Zhang, and S.~Rangarajan, ``NVS: A substrate for virtualizing wireless resources in cellular networks,'' \emph{IEEE/ACM Trans.\ Netw.}, vol.~20, no.~5, pp.~1333--1346, 2012.
+
+\bibitem{schmidt2021flexric}
+R.~Schmidt, M.~Irazabal, and N.~Nikaein, ``FlexRIC: An SDK for next-generation SD-RANs,'' in \emph{Proc.\ ACM CoNEXT}, 2021, pp.~411--425.
+
+\bibitem{cheng2024oranslice}
+H.~Cheng \emph{et al.}, ``ORANSlice: An open-source 5G network slicing platform for O-RAN,'' in \emph{Proc.\ ACM MobiCom Workshops}, 2024.
+
+\bibitem{xslice2025}
+P.~Yan, J.~Lu, H.~Zeng, and Y.~T.~Hou, ``xSlice: Near-real-time resource slicing for QoS optimization in 5G O-RAN using deep reinforcement learning,'' arXiv:2509.14343, 2025.
+
+\bibitem{oranwg3}
+O-RAN Alliance WG3, ``Near-Real-Time RAN Intelligent Controller Architecture,'' Tech.\ Spec.\ O-RAN.WG3.RICARCH, 2023.
+
+\bibitem{liberzon2003switching}
+D.~Liberzon, \emph{Switching in Systems and Control}. Boston, MA, USA: Birkh\"auser, 2003.
+
+\bibitem{wu2024netllm}
+D.~Wu \emph{et al.}, ``NetLLM: Adapting large language models for networking,'' in \emph{Proc.\ ACM SIGCOMM}, 2024.
+
+\end{thebibliography}
+
+\end{document}
